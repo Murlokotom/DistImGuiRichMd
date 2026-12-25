@@ -1,0 +1,42 @@
+# Pinned imgui_rich_md and md4c sources downloaded unmodified at configure time.
+set(DISTRICHMD_COMMIT "933764299f0231931f676fa546d889f1135f763b")
+set(DISTRICHMD_URL "https://github.com/pthom/imgui_rich_md/archive/933764299f0231931f676fa546d889f1135f763b.zip")
+set(DISTRICHMD_SHA256 "be8d2d1745ca24b288a6ff09460e3d2b93c094c683e61ed1f1062d3049fefe65")
+set(DISTRICHMD_MD4C_COMMIT "f9e5eb232b95b737373ae706648cb75bd259ed1a")
+set(DISTRICHMD_MD4C_URL "https://github.com/mity/md4c/archive/f9e5eb232b95b737373ae706648cb75bd259ed1a.zip")
+set(DISTRICHMD_MD4C_SHA256 "8e6308201bd2a5274cdc9d1018ba3aa939b7711ed5cad61e907b9242da9925b6")
+
+function(_districhmd_fetch out_var source_dir_override cache_name archive_name extracted_name marker url sha256)
+    if(source_dir_override AND EXISTS "${source_dir_override}/${marker}")
+        set(${out_var} "${source_dir_override}" PARENT_SCOPE)
+        return()
+    endif()
+    set(cache_dir "${CMAKE_BINARY_DIR}/_vendor/${cache_name}")
+    set(extracted "${cache_dir}/${extracted_name}")
+    if(NOT EXISTS "${extracted}/${marker}")
+        file(MAKE_DIRECTORY "${cache_dir}")
+        set(archive "${cache_dir}/${archive_name}")
+        if(NOT EXISTS "${archive}")
+            message(STATUS "DistImGuiRichMd: downloading pinned ${cache_name} ${extracted_name}")
+            file(DOWNLOAD "${url}" "${archive}" SHOW_PROGRESS TLS_VERIFY ON
+                EXPECTED_HASH SHA256=${sha256})
+        endif()
+        file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${cache_dir}")
+    endif()
+    if(NOT EXISTS "${extracted}/${marker}")
+        message(FATAL_ERROR "DistImGuiRichMd: ${cache_name} sources not found at ${extracted}")
+    endif()
+    set(${out_var} "${extracted}" PARENT_SCOPE)
+endfunction()
+
+function(districhmd_find_sources out_dir)
+    _districhmd_fetch(richmd_dir "${DISTRICHMD_SOURCE_DIR}" "imgui_rich_md" "imgui_rich_md.zip"
+        "imgui_rich_md-${DISTRICHMD_COMMIT}" "imgui_rich_md/rich_md.h" "${DISTRICHMD_URL}" "${DISTRICHMD_SHA256}")
+    set(${out_dir} "${richmd_dir}" PARENT_SCOPE)
+endfunction()
+
+function(districhmd_find_md4c_sources out_dir)
+    _districhmd_fetch(md4c_dir "${DISTRICHMD_MD4C_SOURCE_DIR}" "md4c" "md4c.zip"
+        "md4c-${DISTRICHMD_MD4C_COMMIT}" "src/md4c.c" "${DISTRICHMD_MD4C_URL}" "${DISTRICHMD_MD4C_SHA256}")
+    set(${out_dir} "${md4c_dir}" PARENT_SCOPE)
+endfunction()
