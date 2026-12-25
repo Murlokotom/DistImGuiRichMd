@@ -37,6 +37,12 @@ const char* kDocument = "# imgui_rich_md\n"
                         "- Tables and fenced code blocks\n"
                         "- Mermaid flowcharts\n"
                         "\n"
+                        "## Math\n"
+                        "\n"
+                        "Inline math $E = mc^2$ and a display formula:\n"
+                        "\n"
+                        "$$\\int_0^1 x^2\\,dx = \\frac{1}{3}, \\qquad \\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}$$\n"
+                        "\n"
                         "| Feature | Status |\n"
                         "|---------|--------|\n"
                         "| Fonts   | host atlas |\n"
@@ -151,7 +157,7 @@ int main(int argc, char** argv)
         return 3;
     }
 
-    g_context = RichMd::CreateContext();
+    g_context = RichMd::CreateContextEx(RichMd::ContextFlag_WithLatex);
     if (g_context < 1)
     {
         std::fprintf(stderr, "CreateContext failed\n");

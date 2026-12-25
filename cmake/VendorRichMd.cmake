@@ -5,6 +5,9 @@ set(DISTRICHMD_SHA256 "be8d2d1745ca24b288a6ff09460e3d2b93c094c683e61ed1f1062d304
 set(DISTRICHMD_MD4C_COMMIT "f9e5eb232b95b737373ae706648cb75bd259ed1a")
 set(DISTRICHMD_MD4C_URL "https://github.com/mity/md4c/archive/f9e5eb232b95b737373ae706648cb75bd259ed1a.zip")
 set(DISTRICHMD_MD4C_SHA256 "8e6308201bd2a5274cdc9d1018ba3aa939b7711ed5cad61e907b9242da9925b6")
+set(DISTRICHMD_MICROTEX_COMMIT "9db45fc428fb6535c7af3d0387a3499fcd23b146")
+set(DISTRICHMD_MICROTEX_URL "https://github.com/pthom/MicroTeX/archive/9db45fc428fb6535c7af3d0387a3499fcd23b146.zip")
+set(DISTRICHMD_MICROTEX_SHA256 "dfc2bd1c558fea6b9db4b02648549e09835e542a6538b62b595bdbf6cb799500")
 
 function(_districhmd_fetch out_var source_dir_override cache_name archive_name extracted_name marker url sha256)
     if(source_dir_override AND EXISTS "${source_dir_override}/${marker}")
@@ -39,4 +42,10 @@ function(districhmd_find_md4c_sources out_dir)
     _districhmd_fetch(md4c_dir "${DISTRICHMD_MD4C_SOURCE_DIR}" "md4c" "md4c.zip"
         "md4c-${DISTRICHMD_MD4C_COMMIT}" "src/md4c.c" "${DISTRICHMD_MD4C_URL}" "${DISTRICHMD_MD4C_SHA256}")
     set(${out_dir} "${md4c_dir}" PARENT_SCOPE)
+endfunction()
+
+function(districhmd_find_microtex_sources out_dir)
+    _districhmd_fetch(microtex_dir "${DISTRICHMD_MICROTEX_DIR}" "microtex" "microtex.zip"
+        "MicroTeX-${DISTRICHMD_MICROTEX_COMMIT}" "lib/microtex.h" "${DISTRICHMD_MICROTEX_URL}" "${DISTRICHMD_MICROTEX_SHA256}")
+    set(${out_dir} "${microtex_dir}" PARENT_SCOPE)
 endfunction()

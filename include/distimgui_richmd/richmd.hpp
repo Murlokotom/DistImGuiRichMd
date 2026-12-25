@@ -46,6 +46,7 @@ enum ContextFlags
     ContextFlag_NoHighlight = 1 << 4,
     ContextFlag_Subscripts = 1 << 5,
     ContextFlag_Superscripts = 1 << 6,
+    ContextFlag_WithLatex = 1 << 7,
 };
 
 namespace detail
@@ -231,6 +232,15 @@ inline void SetSelectableTextDefault(int context, bool selectable)
     distimgui::client::Call call("richmd", "SetSelectableTextDefault");
     call.i(&context).i(&flag);
     call.exec();
+}
+
+/** Whether the context can render LaTeX formulas (MicroTeX + FreeType are built in). */
+inline bool HasLatex(int context)
+{
+    distimgui::client::Call call("richmd", "HasLatex");
+    call.i(&context);
+    int available = 0;
+    return call.exec(&available) == DISTIMGUI_CALL_OK && available != 0;
 }
 
 /** Sets foldable headings for RenderDocument/BeginDocument on this context. */

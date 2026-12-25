@@ -79,6 +79,12 @@ const char* kDocument = "# Rich Markdown\n"
                         "\n"
                         "Some **bold**, *italic*, `inline code` and a [link](https://example.com/page).\n"
                         "\n"
+                        "## Math\n"
+                        "\n"
+                        "Inline $E = mc^2$ and display:\n"
+                        "\n"
+                        "$$\\int_0^1 x^2\\,dx = \\frac{1}{3}$$\n"
+                        "\n"
                         "## Table\n"
                         "\n"
                         "| Name | Value |\n"
@@ -108,7 +114,7 @@ FrameResult RunFrame(int context, int frame)
     distimgui_null_new_frame();
     ImGui::NewFrame();
     ImGui::SetNextWindowPos(ImVec2(10.0f, 10.0f), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(760.0f, 560.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(900.0f, 900.0f), ImGuiCond_Always);
     ImGui::Begin("richmd host");
     FrameResult result;
     result.shown = RichMd::RenderDocument(context, "##readme", kDocument);
@@ -200,8 +206,9 @@ int main(int argc, char** argv)
     std::printf("library version: %s\n", RichMd::GetVersion().c_str());
     CHECK(RichMd::GetVersion() == "1.0.0", "imgui_rich_md version");
 
-    const int context = RichMd::CreateContext();
-    CHECK(context >= 1, "CreateContext returns a handle");
+    const int context = RichMd::CreateContextEx(RichMd::ContextFlag_WithLatex);
+    CHECK(context >= 1, "CreateContextEx returns a handle");
+    CHECK(RichMd::HasLatex(context), "LaTeX backend (MicroTeX + FreeType) is available");
 
     FrameResult frames[4];
     for (int frame = 0; frame < 4; frame++)
@@ -218,20 +225,23 @@ int main(int argc, char** argv)
     const int host_texture_count = ImGui::GetPlatformIO().Textures.Size;
     std::printf("host textures: %d\n", host_texture_count);
     CHECK(host_texture_count >= 2, "the markdown image was uploaded as a host texture");
+    CHECK(host_texture_count >= 4, "the LaTeX formulas were rasterized and uploaded as host textures");
 
     const int heading_count = RichMd::GetHeadingCount(context);
-    CHECK(heading_count == 5, "five headings in the document");
-    if (heading_count >= 5)
+    CHECK(heading_count == 6, "six headings in the document");
+    if (heading_count >= 6)
     {
         CHECK(RichMd::GetHeadingLevel(context, 0) == 1, "first heading is level 1");
         CHECK(RichMd::GetHeadingText(context, 0) == "Rich Markdown", "first heading text");
         CHECK(RichMd::GetHeadingSlug(context, 0) == "rich-markdown", "first heading slug");
         CHECK(RichMd::GetHeadingLevel(context, 1) == 2, "second heading is level 2");
-        CHECK(RichMd::GetHeadingText(context, 1) == "Table", "second heading text");
-        CHECK(RichMd::GetHeadingSlug(context, 1) == "table", "second heading slug");
-        CHECK(RichMd::GetHeadingText(context, 3) == "Diagram", "fourth heading text");
-        CHECK(RichMd::GetHeadingText(context, 4) == "Image", "fifth heading text");
-        CHECK(RichMd::GetHeadingSlug(context, 4) == "image", "fifth heading slug");
+        CHECK(RichMd::GetHeadingText(context, 1) == "Math", "second heading text");
+        CHECK(RichMd::GetHeadingSlug(context, 1) == "math", "second heading slug");
+        CHECK(RichMd::GetHeadingText(context, 2) == "Table", "third heading text");
+        CHECK(RichMd::GetHeadingSlug(context, 2) == "table", "third heading slug");
+        CHECK(RichMd::GetHeadingText(context, 4) == "Diagram", "fifth heading text");
+        CHECK(RichMd::GetHeadingText(context, 5) == "Image", "sixth heading text");
+        CHECK(RichMd::GetHeadingSlug(context, 5) == "image", "sixth heading slug");
         CHECK(RichMd::GetHeadingY(context, 0) >= 0.0f, "heading position");
     }
     CHECK(RichMd::GetHeadingLevel(context, 99) == 0, "out-of-range heading level is 0");
@@ -239,6 +249,7 @@ int main(int argc, char** argv)
 
     const std::string log = RichMd::TakeLog(context);
     CHECK(log.empty() || log.find("not found") == std::string::npos, "no missing asset was logged");
+    CHECK(log.find("LaTeX font assets not found") == std::string::npos, "LaTeX fonts were embedded and loaded");
     if (!log.empty())
     {
         std::printf("log: %s\n", log.c_str());

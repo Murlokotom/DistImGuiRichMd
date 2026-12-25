@@ -69,19 +69,13 @@ int32_t Call(distimgui_broker* broker, const char* function, distimgui_arg* args
 
 const char* kMarkdown = "# Broker\n"
                         "\n"
-                        "Some **bold** and *italic* text.\n"
+                        "$E = mc^2$ and $\\frac{1}{2}$\n"
                         "\n"
-                        "## Table\n"
+                        "## Math\n"
                         "\n"
                         "| A | B |\n"
                         "|---|---|\n"
-                        "| 1 | 2 |\n"
-                        "\n"
-                        "## Code\n"
-                        "\n"
-                        "```cpp\n"
-                        "int x = 1;\n"
-                        "```\n";
+                        "| 1 | 2 |\n";
 
 struct FrameResult
 {
@@ -155,8 +149,12 @@ int main(int argc, char** argv)
         "broker: process %u (host %u)\n", static_cast<unsigned>(distimgui_broker_process_id(broker)), static_cast<unsigned>(GetCurrentProcessId()));
     CHECK(distimgui_broker_process_id(broker) != GetCurrentProcessId(), "the plugin runs in another process");
 
+    int32_t flags = 128;  // ContextFlag_WithLatex
+    distimgui_arg context_args[1] = {};
+    context_args[0].kind = DISTIMGUI_ARG_INT;
+    context_args[0].value = &flags;
     int32_t context = 0;
-    CHECK(Call(broker, "CreateContext", nullptr, 0, &context) == 0 && context >= 1, "CreateContext over the broker");
+    CHECK(Call(broker, "CreateContextEx", context_args, 1, &context) == 0 && context >= 1, "CreateContextEx over the broker");
 
     FrameResult frame;
     const ULONGLONG start = GetTickCount64();
@@ -173,8 +171,14 @@ int main(int argc, char** argv)
     distimgui_arg context_arg[1] = {};
     context_arg[0].kind = DISTIMGUI_ARG_INT;
     context_arg[0].value = &context;
+    int32_t has_latex = 0;
+    CHECK(Call(broker, "HasLatex", context_arg, 1, &has_latex) == 0 && has_latex == 1, "HasLatex over the broker");
+
     int32_t heading_count = 0;
-    CHECK(Call(broker, "GetHeadingCount", context_arg, 1, &heading_count) == 0 && heading_count == 3, "GetHeadingCount over the broker");
+    CHECK(Call(broker, "GetHeadingCount", context_arg, 1, &heading_count) == 0 && heading_count == 2, "GetHeadingCount over the broker");
+    const int host_texture_count = ImGui::GetPlatformIO().Textures.Size;
+    std::printf("broker host textures: %d\n", host_texture_count);
+    CHECK(host_texture_count >= 3, "the LaTeX formulas were uploaded as host textures over the broker");
 
     int32_t index = 0;
     distimgui_arg level_args[2] = {};
@@ -183,6 +187,9 @@ int main(int argc, char** argv)
     level_args[1].value = &index;
     int32_t level = 0;
     CHECK(Call(broker, "GetHeadingLevel", level_args, 2, &level) == 0 && level == 1, "GetHeadingLevel over the broker");
+    index = 1;
+    level = 0;
+    CHECK(Call(broker, "GetHeadingLevel", level_args, 2, &level) == 0 && level == 2, "second heading level over the broker");
 
     CHECK(Call(broker, "DestroyContext", context_arg, 1) == 0, "DestroyContext over the broker");
     distimgui_broker_stop(broker);

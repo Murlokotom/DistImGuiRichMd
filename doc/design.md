@@ -20,21 +20,50 @@ built:
 |---|---|---|
 | `pthom/imgui_rich_md` | `933764299f0231931f676fa546d889f1135f763b` | `be8d2d1745ca24b288a6ff09460e3d2b93c094c683e61ed1f1062d3049fefe65` |
 | `mity/md4c` | `f9e5eb232b95b737373ae706648cb75bd259ed1a` | `8e6308201bd2a5274cdc9d1018ba3aa939b7711ed5cad61e907b9242da9925b6` |
+| `pthom/MicroTeX` (`imgui_bundle`) | `9db45fc428fb6535c7af3d0387a3499fcd23b146` | `dfc2bd1c558fea6b9db4b02648549e09835e542a6538b62b595bdbf6cb799500` |
 
-`cmake/VendorRichMd.cmake` downloads and extracts both archives under `build/_vendor/` (the same
-pattern as `DistVisualNodeSystem`). `DISTRICHMD_SOURCE_DIR` and `DISTRICHMD_MD4C_SOURCE_DIR` allow
-local copies.
+`cmake/VendorRichMd.cmake` downloads and extracts the archives under `build/_vendor/` (the same
+pattern as `DistVisualNodeSystem`). `DISTRICHMD_SOURCE_DIR`, `DISTRICHMD_MD4C_SOURCE_DIR` and
+`DISTRICHMD_MICROTEX_DIR` allow local copies.
 
 Compiled upstream translation units: `rich_md.cpp`, `narrative_programming.cpp`,
 `internal/rich_md_renderer.cpp`, `internal/rich_md_search.cpp`, the Mermaid backend
-(`backends/mermaid/*.cpp`), `third_party/stb_image_impl.cpp`, `md4c.c`, `entity.c`, plus the
-generated embedded-assets translation unit. Compile definitions: `IMGUI_RICHMD_WITH_MERMAID`,
-`IMGUI_RICHMD_EMBED_ASSETS`. Not compiled: `backends/latex`, `backends/code_editor`,
-`internal/rich_md_url_download.cpp`.
+(`backends/mermaid/*.cpp`), `third_party/stb_image_impl.cpp`, `md4c.c`, `entity.c`, the LaTeX
+backend (`backends/latex/rich_md_latex.cpp`, `backends/latex/internal/graphic_freetype.cpp`), the
+MicroTeX static library, plus the generated embedded-assets translation unit. Compile definitions:
+`IMGUI_RICHMD_WITH_MERMAID`, `IMGUI_RICHMD_WITH_LATEX`, `IMGUI_RICHMD_EMBED_ASSETS`. Not compiled:
+`backends/code_editor`, `internal/rich_md_url_download.cpp`.
 
-The embedded assets (four Roboto faces, Inconsolata Medium, the broken-image PNG) are compressed
-with the upstream `imgui_richmd_embed_files` CMake helper at build time; the plugin inflates them
-with `stbi_zlib_decode_malloc_guesssize_headerflag` from the bundled `stb_image`.
+The embedded assets (four Roboto faces, Inconsolata Medium, the Latin Modern Math `.clm1` metrics
+and `.otf` font, the broken-image PNG) are compressed with the upstream
+`imgui_richmd_embed_files` CMake helper at build time; the plugin inflates them with
+`stbi_zlib_decode_malloc_guesssize_headerflag` from the bundled `stb_image`.
+
+## LaTeX backend (MicroTeX + FreeType)
+
+`src/CMakeLists.txt` adds the pinned MicroTeX fork as a subdirectory with the options the upstream
+imgui_rich_md uses (`MICROTEX_BUILD_STATIC=ON`, `MICROTEX_GLYPH_RENDER_TYPE=2` typeface only,
+`MICROTEX_HAVE_AUTO_FONT_FIND=OFF`, `HAVE_LOG=OFF`), builds `richmd_latex` (the upstream wrapper +
+the FreeType `Graphics2D`/`Font` implementation) and links it with `microtex` and
+`Freetype::Freetype` into `richmd_upstream`. The wrapper needs only Dear ImGui types (`ImU32`,
+`ImVec4`, `ColorConvertFloat4ToU32` from the shim) and the UI tunnel is not involved in formula
+layout: MicroTeX parses and lays out the formula in the plugin process, FreeType rasterizes glyphs
+into an RGBA buffer, and the upstream default `HostServices::RenderLatex` (`_RenderLatexWithMicroTeX`
+in `rich_md.cpp`) calls `RichMd::Latex::InitFromMemory` with the embedded Latin Modern Math files on
+first use. The resulting bitmap is then uploaded with the plugin's `UploadRgba` (a host
+`texture_create`) and drawn with `ImGui::Image`, i.e. through the UI tunnel like any other image.
+
+`MarkdownOptions::withLatex` is off by default upstream; the plugin maps `ContextFlag_WithLatex`
+(bit 7 of `CreateContextEx`) to it and exposes `HasLatex(context)`. Invalid formulas throw inside
+MicroTeX and the upstream wrapper catches the exception and shows the source with its error.
+
+imgui_rich_md's LaTeX wrapper defers the MicroTeX teardown to `std::atexit()`. On Windows the
+plugin pins its own module with `GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN)` in `PluginInit`
+(and links with `-Wl,-z,nodelete` on Linux) so that handler stays mapped after the loader closes
+the plugin; `DestroyContext` still destroys contexts and releases textures.
+
+Runtime dependency: `libfreetype-6.dll` (MSYS2 UCRT64), in addition to the C runtime and
+`libwinpthread-1.dll`. The plugin remains isolated from `imgui` and `dist_imgui`.
 
 ## Host services and UI tunnel version 4
 
@@ -109,10 +138,14 @@ built from the host snapshot on every plugin call:
 
 ## Limitations
 
-- LaTeX, code-editor highlighting and URL image download are not compiled.
+- Code-editor highlighting and URL image download are not compiled.
+- LaTeX requires `ContextFlag_WithLatex` at context creation; the plugin module is pinned in memory
+  for the process lifetime because of the upstream `atexit` teardown handler.
 - `mergeFonts` returns the base font instead of merging glyphs (the tunnel registers whole fonts).
 - InputText callbacks are not invoked (search field history/select-all shortcuts).
 - Broker mode: `text_unformatted` (and `Text`/`TextUnformatted`) is limited to 511 bytes per call;
-  `InputText` results to 4095 bytes.
+  `InputText` results to 4095 bytes; broker CALL string arguments are limited to 127 bytes
+  (markdown passed to `RenderDocument` over the broker must fit in that limit, as with every
+  distimgui plugin function string argument).
 - The plugin call boundary is per function call; a host that calls `BeginDocument`, `Render` and
   `EndDocument` separately gets one `BeginFrame`/`EndFrame` per call (fine within one host frame).

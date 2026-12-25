@@ -26,6 +26,16 @@
 #include <string>
 #include <vector>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace
 {
 struct RichSlot
@@ -217,6 +227,7 @@ int32_t AdaptCreateContextEx(distimgui_arg* args, uint32_t count, int32_t* resul
     options.highlight = (*flags & 16) == 0;
     options.subscripts = (*flags & 32) != 0;
     options.superscripts = (*flags & 64) != 0;
+    options.withLatex = (*flags & 128) != 0;
 
     RichSlot* slot = new RichSlot();
     slot->foldable_headings = options.foldableHeadings;
@@ -672,6 +683,30 @@ int32_t AdaptSetFoldableHeadings(distimgui_arg* args, uint32_t count, int32_t* /
     return DISTIMGUI_CALL_OK;
 }
 
+int32_t AdaptHasLatex(distimgui_arg* args, uint32_t count, int32_t* result)
+{
+    if (count != 1u)
+    {
+        return Arity(count, 1u);
+    }
+    int32_t* handle = nullptr;
+    if (!IntArg(args[0], &handle))
+    {
+        return DISTIMGUI_CALL_KIND_MISMATCH;
+    }
+    RichSlot* slot = SlotFromHandle(*handle);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return DISTIMGUI_CALL_UNKNOWN_FUNCTION;
+    }
+    RichMd::SetCurrentContext(slot->context);
+    if (result != nullptr)
+    {
+        *result = RichMd::HasLatex() ? 1 : 0;
+    }
+    return DISTIMGUI_CALL_OK;
+}
+
 /* ------------------------------------------------------------------ links, log, version, assets */
 
 int32_t AdaptTakeLinkClick(distimgui_arg* args, uint32_t count, int32_t* result)
@@ -794,6 +829,7 @@ const distimgui_tunnel_entry kEntries[] = {
     {"GetHeadingSlug", 3u, 3u, 1u, kIntIntBuf, &AdaptGetHeadingSlug},
     {"SetSelectableTextDefault", 2u, 2u, 0u, kIntInt, &AdaptSetSelectableTextDefault},
     {"SetFoldableHeadings", 2u, 2u, 0u, kIntInt, &AdaptSetFoldableHeadings},
+    {"HasLatex", 1u, 1u, 1u, kInt, &AdaptHasLatex},
     {"TakeLinkClick", 2u, 2u, 1u, kIntBuf, &AdaptTakeLinkClick},
     {"TakeLog", 2u, 2u, 1u, kIntBuf, &AdaptTakeLog},
     {"SetAssetsFolder", 1u, 1u, 0u, kStr, &AdaptSetAssetsFolder},
@@ -852,6 +888,13 @@ int32_t PluginInit(const distimgui_host_services* host, void** out_state, const 
         }
         return DISTIMGUI_PLUGIN_UNSUPPORTED;
     }
+
+#if defined(_WIN32)
+    // imgui_rich_md's LaTeX wrapper defers the MicroTeX teardown to std::atexit(); keep the module
+    // mapped for the lifetime of the process so the handler stays valid after the loader closes it.
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&PluginInit), &self);
+#endif
 
     PluginState* state = new PluginState();
     state->host = host;
@@ -917,6 +960,7 @@ const char* PluginManifest()
         m.services(5, 5)
             .capability("widgets", "true")
             .capability("markdown", "true")
+            .capability("latex", "true")
             .capability("ui_tunnel", "4")
             .requirement("host_services", "5")
             .widget("richmd", "CreateContext", "", 0, 0, "int", "Creates a rich markdown context inside the plugin; returns its handle")
@@ -937,6 +981,7 @@ const char* PluginManifest()
             .widget("richmd", "GetHeadingSlug", "int,int,buf", 3, 3, "int", "Heading anchor slug")
             .widget("richmd", "SetSelectableTextDefault", "int,int", 2, 2, "void", "Sets whether text can be selected by default")
             .widget("richmd", "SetFoldableHeadings", "int,int", 2, 2, "void", "Sets foldable headings for documents")
+            .widget("richmd", "HasLatex", "int", 1, 1, "int", "Whether LaTeX formulas (MicroTeX + FreeType) are available")
             .widget("richmd", "TakeLinkClick", "int,buf", 2, 2, "int", "Pops a clicked link URL into a caller buffer")
             .widget("richmd", "TakeLog", "int,buf", 2, 2, "int", "Pops the last library log message into a caller buffer")
             .widget("richmd", "SetAssetsFolder", "str", 1, 1, "void", "Sets the folder used to read external assets")

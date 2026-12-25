@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 project(DistImGuiRichMd VERSION 0.1.0 LANGUAGES C CXX)
 
-# imgui_rich_md as an isolated distimgui widget plugin. The unmodified upstream sources and md4c
-# are downloaded at configure time; the plugin compiles them against the host's Dear ImGui headers
-# for types only and implements their Dear ImGui calls through the host UI tunnel (host services
-# v5, UI tunnel v4).
+# imgui_rich_md as an isolated distimgui widget plugin. The unmodified upstream sources, md4c and
+# MicroTeX (LaTeX backend) are downloaded at configure time; the plugin compiles them against the
+# host's Dear ImGui headers for types only and implements their Dear ImGui calls through the host
+# UI tunnel (host services v5, UI tunnel v4).
 #
 #   cmake -S . -B build -G Ninja -DDistImgui_DIR=<prefix>/lib/cmake/DistImgui
 #   cmake --build build
@@ -18,8 +18,10 @@ set(CMAKE_C_STANDARD 99)
 include(cmake/VendorRichMd.cmake)
 districhmd_find_sources(DISTRICHMD_UPSTREAM_DIR)
 districhmd_find_md4c_sources(DISTRICHMD_MD4C_DIR)
+districhmd_find_microtex_sources(DISTRICHMD_MICROTEX_DIR)
 message(STATUS "DistImGuiRichMd: upstream sources at ${DISTRICHMD_UPSTREAM_DIR}")
 message(STATUS "DistImGuiRichMd: md4c sources at ${DISTRICHMD_MD4C_DIR}")
+message(STATUS "DistImGuiRichMd: MicroTeX sources at ${DISTRICHMD_MICROTEX_DIR}")
 
 find_package(DistImgui CONFIG REQUIRED)
 get_filename_component(DistImgui_PREFIX "${DistImgui_DIR}/../../.." ABSOLUTE)
