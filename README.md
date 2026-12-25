@@ -82,6 +82,9 @@ std::string link = RichMd::TakeLinkClick(md);  // empty when no link was clicked
 RichMd::DestroyContext(md);
 ```
 
+The complete usage guide (host-side API, an example for every function, tunnel notes, LaTeX and
+broker calls) is in [`doc/usage.md`](doc/usage.md).
+
 The full API is in [`include/distimgui_richmd/richmd.hpp`](include/distimgui_richmd/richmd.hpp):
 
 - contexts: `CreateContext`, `CreateContextEx` (option flags, including `ContextFlag_WithLatex`),
