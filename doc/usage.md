@@ -148,6 +148,24 @@ distimgui_broker_call(broker, "richmd", "DestroyContext", context_arg, 1);
 distimgui_broker_stop(broker);
 ```
 
+For hosts that work without the plugin header, distimgui ships the header-only C++17/20 helper
+`sdk/distimgui_broker_client.hpp` (`distimgui::broker::Session`/`Call`), which builds the argument
+list and handles statuses without raw `distimgui_arg` arrays:
+
+```cpp
+#include "sdk/distimgui_broker_client.hpp"
+
+distimgui::broker::Session session = distimgui::broker::Session::start_widget(broker_exe, plugin_dll, &caps, &reason);
+int32_t flags = 128;  // ContextFlag_WithLatex
+auto create = session.call("richmd", "CreateContextEx", flags);
+int32_t context = create.exec() == 0 ? create.result() : 0;
+auto render = session.call("richmd", "RenderDocument", context, "##readme", "# Broker\n\n$E = mc^2$\n");
+render.exec();
+auto headings = session.call("richmd", "GetHeadingCount", context);
+int count = headings.exec() == 0 ? headings.result() : 0;
+session.call("richmd", "DestroyContext", context).exec();
+```
+
 Broker limits to keep in mind:
 
 - `STR` arguments of a broker CALL are limited to 127 bytes, so markdown passed to
