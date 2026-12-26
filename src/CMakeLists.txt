@@ -157,13 +157,14 @@ if(IPLUGIN)
     target_compile_definitions(distimgui_richmd_iplugin PRIVATE DISTIMGUIRICHMD_IPLUGIN=1)
     target_compile_definitions(distimgui_richmd_iplugin INTERFACE DISTIMGUIRICHMD_IPLUGIN=1)
     target_link_libraries(distimgui_richmd_iplugin PRIVATE richmd_upstream)
-    target_link_options(distimgui_richmd_iplugin PRIVATE -static-libgcc -static-libstdc++)
     if(WIN32)
         target_link_libraries(distimgui_richmd_iplugin PRIVATE shell32)
+        # Isolated plugin: statically link the C/C++ runtime and winpthread into the DLL.
         target_link_options(distimgui_richmd_iplugin PRIVATE
-            -Wl,--no-undefined -Wl,--exclude-libs,ALL -Wl,--enable-runtime-pseudo-reloc)
+            -static -Wl,--no-undefined -Wl,--exclude-libs,ALL -Wl,--enable-runtime-pseudo-reloc)
     else()
-        target_link_options(distimgui_richmd_iplugin PRIVATE -Wl,-z,defs -Wl,-z,nodelete -Wl,--exclude-libs,ALL)
+        target_link_options(distimgui_richmd_iplugin PRIVATE
+            -static-libgcc -static-libstdc++ -Wl,-z,defs -Wl,-z,nodelete -Wl,--exclude-libs,ALL)
     endif()
     set_target_properties(distimgui_richmd_iplugin PROPERTIES
         CXX_STANDARD 17

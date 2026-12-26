@@ -26,8 +26,9 @@ message(STATUS "DistImGuiRichMd: upstream sources at ${DISTRICHMD_UPSTREAM_DIR}"
 message(STATUS "DistImGuiRichMd: md4c sources at ${DISTRICHMD_MD4C_DIR}")
 message(STATUS "DistImGuiRichMd: MicroTeX sources at ${DISTRICHMD_MICROTEX_DIR}")
 
-if(TARGET DistImgui::runtime)
-    # In-tree add_subdirectory: the parent project provides the DistImgui targets and variables.
+if(DISTIMGUI_IN_TREE OR TARGET DistImgui::runtime)
+    # In-tree add_subdirectory: the parent project provides the DistImgui targets/headers/variables
+    # (DISTIMGUI_IN_TREE also allows a headers-only IPLUGIN-only nested build).
     set(DISTIMGUI_IN_TREE TRUE)
 else()
     find_package(DistImgui CONFIG REQUIRED)
