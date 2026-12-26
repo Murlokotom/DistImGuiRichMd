@@ -15,6 +15,12 @@ set(MICROTEX_GLYPH_RENDER_TYPE 2)
 set(MICROTEX_HAVE_AUTO_FONT_FIND OFF)
 set(HAVE_LOG OFF)
 add_subdirectory("${DISTRICHMD_MICROTEX_DIR}" "${CMAKE_BINARY_DIR}/microtex_build" EXCLUDE_FROM_ALL)
+if(NOT WIN32)
+    # MicroTeX's utils.cpp constructs std::locale("en_US.UTF-8") on non-Windows platforms,
+    # which throws on minimal Linux systems without that locale generated. Its own Windows
+    # branch uses the portable "C" locale; select that branch for the locale only.
+    target_compile_definitions(microtex PRIVATE __WIN32__)
+endif()
 
 set(DISTRICHMD_MD4C_SOURCES
     "${DISTRICHMD_MD4C_DIR}/src/md4c.c"

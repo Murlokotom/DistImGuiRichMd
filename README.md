@@ -45,8 +45,9 @@ as host textures. Frame and current-window semantics are the same in all modes.
 
 - An installed distimgui package (`SINGLE_SHARED` + `OPENGL3_GLFW` + `IPLUGIN_SUPPORT=ON` is the
   reference).
-- MinGW-w64 GCC/Clang, CMake 3.20+, Ninja, FreeType development files (MSYS2 UCRT64 provides
-  `libfreetype-6.dll` and `libfreetype.dll.a`; put it on `PATH` at runtime).
+- MinGW-w64 GCC/Clang on Windows or GCC/Clang on Linux, CMake 3.20+, Ninja, FreeType development
+  files (MSYS2 UCRT64 provides `libfreetype-6.dll` and `libfreetype.dll.a`; put it on `PATH` at
+  runtime; on Linux use `libfreetype-dev`).
 - Network access at configure time, or local source directories (see below).
 
 ```sh
