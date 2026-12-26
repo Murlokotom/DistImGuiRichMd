@@ -252,6 +252,17 @@ void ApplyWindowState(const distimgui_ui_frame_state& state)
     ResetClipStack(state.clip_rect);
 }
 
+// Tracks the host's window->DC.IsSameLine for the fake current window. Upstream imgui_rich_md
+// reads it (line_is_open()) to decide whether text ended with SameLine() and needs NewLine()
+// before the next block; without this the list items and heading underlines merge into one line.
+void SetSameLine(bool value)
+{
+    if (g_context.CurrentWindow != nullptr)
+    {
+        g_context.CurrentWindow->DC.IsSameLine = value;
+    }
+}
+
 // Refreshes the fake current window, hovered window and clip stack from the host. Called after host
 // operations that change the current window (child windows, popups, tooltips, combos).
 void RefreshWindow()
@@ -265,6 +276,7 @@ void RefreshWindow()
     state.struct_size = sizeof(state);
     g_ui->get_frame_state(g_host->user, &state);
     ApplyWindowState(state);
+    SetSameLine(false);
 }
 
 void RefreshStyle()
@@ -393,6 +405,7 @@ void ImGuiTunnel_BeginFrame()
 
     // The library follows a size pushed on the host before the plugin call through the ratio of
     // g.FontSizeBase to the first entry of the font stack.
+    SetSameLine(false);
     g_base_font_size = state.font_size;
     g_font_stack_size = 1;
     g_font_stack[0].font = HostFont();
@@ -862,6 +875,7 @@ void EndGroup()
     if (g_ui != nullptr)
     {
         g_ui->end_group(g_host->user);
+        SetSameLine(false);
     }
 }
 
@@ -971,13 +985,17 @@ void EndTabItem()
 
 bool TabItemButton(const char* label, ImGuiTabItemFlags flags)
 {
-    return g_ui != nullptr && g_ui->tab_item_button(g_host->user, label, static_cast<int32_t>(flags)) != 0;
+    const bool clicked = g_ui != nullptr && g_ui->tab_item_button(g_host->user, label, static_cast<int32_t>(flags)) != 0;
+    SetSameLine(false);
+    return clicked;
 }
 
 bool BeginTable(const char* str_id, int columns, ImGuiTableFlags flags, const ImVec2& outer_size, float inner_width)
 {
-    return g_ui != nullptr &&
-           g_ui->begin_table(g_host->user, str_id, columns, static_cast<int32_t>(flags), outer_size.x, outer_size.y, inner_width) != 0;
+    const bool open = g_ui != nullptr &&
+                      g_ui->begin_table(g_host->user, str_id, columns, static_cast<int32_t>(flags), outer_size.x, outer_size.y, inner_width) != 0;
+    SetSameLine(false);
+    return open;
 }
 
 void EndTable()
@@ -985,6 +1003,7 @@ void EndTable()
     if (g_ui != nullptr)
     {
         g_ui->end_table(g_host->user);
+        SetSameLine(false);
     }
 }
 
@@ -993,17 +1012,22 @@ void TableNextRow(ImGuiTableRowFlags row_flags, float min_row_height)
     if (g_ui != nullptr)
     {
         g_ui->table_next_row(g_host->user, static_cast<int32_t>(row_flags), min_row_height);
+        SetSameLine(false);
     }
 }
 
 bool TableNextColumn()
 {
-    return g_ui != nullptr && g_ui->table_next_column(g_host->user) != 0;
+    const bool open = g_ui != nullptr && g_ui->table_next_column(g_host->user) != 0;
+    SetSameLine(false);
+    return open;
 }
 
 bool CollapsingHeader(const char* label, ImGuiTreeNodeFlags flags)
 {
-    return g_ui != nullptr && g_ui->collapsing_header(g_host->user, label, static_cast<int32_t>(flags)) != 0;
+    const bool open = g_ui != nullptr && g_ui->collapsing_header(g_host->user, label, static_cast<int32_t>(flags)) != 0;
+    SetSameLine(false);
+    return open;
 }
 
 void SetNextItemOpen(bool is_open, ImGuiCond cond)
@@ -1018,27 +1042,37 @@ void SetNextItemOpen(bool is_open, ImGuiCond cond)
 
 bool Button(const char* label, const ImVec2& size)
 {
-    return g_ui != nullptr && g_ui->button(g_host->user, label, size.x, size.y) != 0;
+    const bool clicked = g_ui != nullptr && g_ui->button(g_host->user, label, size.x, size.y) != 0;
+    SetSameLine(false);
+    return clicked;
 }
 
 bool InvisibleButton(const char* str_id, const ImVec2& size, ImGuiButtonFlags flags)
 {
-    return g_ui != nullptr && g_ui->invisible_button(g_host->user, str_id, size.x, size.y, static_cast<int32_t>(flags)) != 0;
+    const bool clicked = g_ui != nullptr && g_ui->invisible_button(g_host->user, str_id, size.x, size.y, static_cast<int32_t>(flags)) != 0;
+    SetSameLine(false);
+    return clicked;
 }
 
 bool SmallButton(const char* label)
 {
-    return g_ui != nullptr && g_ui->small_button(g_host->user, label) != 0;
+    const bool clicked = g_ui != nullptr && g_ui->small_button(g_host->user, label) != 0;
+    SetSameLine(false);
+    return clicked;
 }
 
 bool ArrowButton(const char* str_id, ImGuiDir dir)
 {
-    return g_ui != nullptr && g_ui->arrow_button(g_host->user, str_id, static_cast<int32_t>(dir)) != 0;
+    const bool clicked = g_ui != nullptr && g_ui->arrow_button(g_host->user, str_id, static_cast<int32_t>(dir)) != 0;
+    SetSameLine(false);
+    return clicked;
 }
 
 bool Selectable(const char* label, bool selected, ImGuiSelectableFlags flags, const ImVec2& size)
 {
-    return g_ui != nullptr && g_ui->selectable(g_host->user, label, selected ? 1 : 0, static_cast<int32_t>(flags), size.x, size.y) != 0;
+    const bool clicked = g_ui != nullptr && g_ui->selectable(g_host->user, label, selected ? 1 : 0, static_cast<int32_t>(flags), size.x, size.y) != 0;
+    SetSameLine(false);
+    return clicked;
 }
 
 bool Checkbox(const char* label, bool* v)
@@ -1049,6 +1083,7 @@ bool Checkbox(const char* label, bool* v)
     }
     const distimgui_int_result result = g_ui->checkbox(g_host->user, label, *v ? 1 : 0);
     *v = result.value != 0;
+    SetSameLine(false);
     return result.changed != 0;
 }
 
@@ -1102,7 +1137,9 @@ bool InputTextWithHint(const char* label,
 
 bool TextLink(const char* label)
 {
-    return g_ui != nullptr && g_ui->text_link(g_host->user, label) != 0;
+    const bool clicked = g_ui != nullptr && g_ui->text_link(g_host->user, label) != 0;
+    SetSameLine(false);
+    return clicked;
 }
 
 void TextUnformatted(const char* text, const char* text_end)
@@ -1110,6 +1147,7 @@ void TextUnformatted(const char* text, const char* text_end)
     if (g_ui != nullptr)
     {
         g_ui->text_unformatted(g_host->user, text, text_end);
+        SetSameLine(false);
     }
 }
 
@@ -1123,6 +1161,7 @@ void Text(const char* fmt, ...)
     if (g_ui != nullptr)
     {
         g_ui->text_unformatted(g_host->user, buffer, nullptr);
+        SetSameLine(false);
     }
 }
 
@@ -1140,6 +1179,7 @@ void TextColored(const ImVec4& col, const char* fmt, ...)
     g_ui->push_style_color_vec4(g_host->user, static_cast<int32_t>(ImGuiCol_Text), col.x, col.y, col.z, col.w);
     g_ui->text_unformatted(g_host->user, buffer, nullptr);
     g_ui->pop_style_color(g_host->user, 1);
+    SetSameLine(false);
 }
 
 void TextDisabled(const char* fmt, ...)
@@ -1152,6 +1192,7 @@ void TextDisabled(const char* fmt, ...)
     if (g_ui != nullptr)
     {
         g_ui->text_disabled(g_host->user, buffer);
+        SetSameLine(false);
     }
 }
 
@@ -1165,6 +1206,7 @@ void TextWrapped(const char* fmt, ...)
     if (g_ui != nullptr)
     {
         g_ui->text_wrapped(g_host->user, buffer);
+        SetSameLine(false);
     }
 }
 
@@ -1186,6 +1228,7 @@ void Separator()
     if (g_ui != nullptr)
     {
         g_ui->separator(g_host->user);
+        SetSameLine(false);
     }
 }
 
@@ -1194,6 +1237,7 @@ void Spacing()
     if (g_ui != nullptr)
     {
         g_ui->spacing(g_host->user);
+        SetSameLine(false);
     }
 }
 
@@ -1202,6 +1246,7 @@ void Dummy(const ImVec2& size)
     if (g_ui != nullptr)
     {
         g_ui->dummy(g_host->user, size.x, size.y);
+        SetSameLine(false);
     }
 }
 
@@ -1210,6 +1255,8 @@ void Bullet()
     if (g_ui != nullptr)
     {
         g_ui->bullet(g_host->user);
+        // Dear ImGui::Bullet() ends with SameLine(): the following text stays on the bullet line.
+        SetSameLine(true);
     }
 }
 
@@ -1218,6 +1265,7 @@ void NewLine()
     if (g_ui != nullptr)
     {
         g_ui->new_line(g_host->user);
+        SetSameLine(false);
     }
 }
 
@@ -1228,6 +1276,7 @@ void Image(ImTextureRef tex_ref, const ImVec2& image_size, const ImVec2& uv0, co
         return;
     }
     g_ui->image(g_host->user, TextureRefId(tex_ref), image_size.x, image_size.y, uv0.x, uv0.y, uv1.x, uv1.y);
+    SetSameLine(false);
 }
 
 /* ------------------------------------------------------------------ layout and window setup */
@@ -1237,6 +1286,7 @@ void SameLine(float offset_from_start_x, float spacing)
     if (g_ui != nullptr)
     {
         g_ui->same_line(g_host->user, offset_from_start_x, spacing);
+        SetSameLine(true);
     }
 }
 

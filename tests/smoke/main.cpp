@@ -280,6 +280,7 @@ int main(int argc, char** argv)
     CHECK(folded.vertices > 0, "foldable document renders");
 
     const int parity_vertices = frames[3].vertices;
+    const uint32_t parity_hash = frames[3].hash;
     const int parity_folded_vertices = folded.vertices;
     RichMd::DestroyContext(context);
     CHECK(RichMd::GetHeadingCount(context) == 0, "destroyed context has no headings");
@@ -290,7 +291,8 @@ int main(int argc, char** argv)
     distimgui_loader_plugin_shutdown(plugin);
     distimgui_loader_plugin_close(plugin);
 #endif
-    std::printf("PARITY_SIGNATURE vertices=%d textures=%d headings=%d folded=%d\n",
+    std::printf("PARITY_SIGNATURE hash=%08x vertices=%d textures=%d headings=%d folded=%d\n",
+                parity_hash,
                 parity_vertices,
                 host_texture_count,
                 heading_count,

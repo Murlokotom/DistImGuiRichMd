@@ -1,5 +1,11 @@
 # DistImGuiRichMd — design
 
+> **Modes:** this document describes the `IPLUGIN` (isolated DLL + C ABI + UI tunnel) architecture.
+> The same repository also builds `STATIC` and `SHARED` modes, where the unmodified upstream code is
+> linked to the host runtime and calls the host Dear ImGui directly; one public header selects the
+> mode with `*_STATIC`/`*_SHARED`/`*_IPLUGIN` macros. See the repository README and
+> `distributed_imgui/doc/16-plugin-isolation.md`.
+
 ## Goal
 
 Turn [imgui_rich_md](https://github.com/pthom/imgui_rich_md) into an isolated distimgui widget
@@ -149,3 +155,12 @@ built from the host snapshot on every plugin call:
   distimgui plugin function string argument).
 - The plugin call boundary is per function call; a host that calls `BeginDocument`, `Render` and
   `EndDocument` separately gets one `BeginFrame`/`EndFrame` per call (fine within one host frame).
+
+## Layout-state parity in the tunnel shim
+
+Upstream `imgui_rich_md` reads `ImGui::GetCurrentWindow()->DC.IsSameLine` (`line_is_open()`) to
+decide whether inline content ended with `SameLine()` and a `NewLine()` is needed before the next
+block. The shim now tracks `DC.IsSameLine` on the fake current window: `SameLine` and `Bullet` set
+it (Dear ImGui's `Bullet()` ends with `SameLine`), `NewLine` and item-producing calls clear it, and
+window transitions reset it. Without this, list items merged and heading separators crossed the
+text in IPLUGIN mode; the mode-parity test now compares the exact geometry hash with direct modes.

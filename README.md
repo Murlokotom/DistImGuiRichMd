@@ -89,7 +89,7 @@ The target propagates `DISTIMGUIRICHMD_STATIC` / `_SHARED` / `_IPLUGIN`. IPLUGIN
 | `richmd_smoke_static`, `richmd_smoke_shared`, `richmd_smoke_iplugin` | version, `CreateContextEx(ContextFlag_WithLatex)`, `HasLatex`, rendering, Roboto/Inconsolata fonts in the host atlas, image and LaTeX formula host textures, headings, stable geometry; IPLUGIN also checks manifest and service range |
 | `richmd_no_host_imports` | the IPLUGIN DLL imports no `imgui`/`dist_imgui` symbol |
 | `richmd_broker` | IPLUGIN plugin runs in `distimgui_broker.exe` over shared memory (Windows) |
-| `richmd_mode_parity` | all built modes produce the same functional signature (vertices, textures, headings, folded render) |
+| `richmd_mode_parity` | all built modes produce the same functional signature and the exact geometry hash (direct and IPLUGIN rendering match) |
 
 The complete usage guide is in [`doc/usage.md`](doc/usage.md).
 
@@ -112,3 +112,41 @@ The wrapper is MIT (see `LICENSE`). Upstream components keep their licenses: img
 md4c (MIT), MicroTeX (MIT), FreeType (FreeType License / GPLv2), stb_image (public domain / MIT),
 Roboto (Apache 2.0), Inconsolata (OFL), Latin Modern Math (GUST Font License). See
 `THIRD_PARTY_LICENSES.md` in the upstream archive.
+
+
+## Runner, screenshots and calls without the plugin header
+
+The host can manage the window, visual/font drivers, plugin lifetime and screenshots through
+`distimgui::Runner` (`include/sdk/distimgui_runner.hpp`):
+
+```cpp
+distimgui::RunnerParams params;
+params.backend = "OPENGL3_GLFW";       // or "DX11_WIN32" with BACKEND_PLUGIN=ON
+params.font_driver = "stb_truetype";   // or "freetype"
+params.show_gui = [&] {
+    if (ImGui::Button("Screenshot")) runner.RequestScreenshot("shot.bmp");
+    // ... draw the plugin window through the plugin's public API ...
+};
+distimgui::Runner runner(params);
+runner.Initialize();
+runner.LoadPlugin("libdistimgui_<name>_iplugin.dll");
+// runner.RequestBackend("DX11_WIN32"); runner.RequestFontDriver("freetype");
+runner.Run();
+```
+
+Screenshots use `distimgui_display_screenshot(display, path)` / `LastScreenshot` (BMP file or RGBA
+buffer) and work on both OpenGL and Direct3D 11 backends.
+
+Without including the plugin header, the host calls plugin functions by name through the widget
+tunnel with `distimgui::client::Call` and can discover signatures from the JSON manifest with
+`distimgui::manifest::Document` (`include/sdk/distimgui_client.hpp`, `distimgui_manifest.hpp`):
+
+```cpp
+distimgui::client::Call call("<module>", "<Function>");
+call.i(&handle).str("argument");
+int result = 0;
+if (call.exec(&result) != DISTIMGUI_CALL_OK) { /* call.error() */ }
+```
+
+See `distributed_imgui/doc/16-plugin-isolation.md` for the plugin-side UI tunnel shim and
+`doc/17-runner-and-display.md` for the Runner/display/screenshot helpers.
