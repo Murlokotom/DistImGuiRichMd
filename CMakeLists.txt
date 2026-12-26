@@ -26,7 +26,13 @@ message(STATUS "DistImGuiRichMd: upstream sources at ${DISTRICHMD_UPSTREAM_DIR}"
 message(STATUS "DistImGuiRichMd: md4c sources at ${DISTRICHMD_MD4C_DIR}")
 message(STATUS "DistImGuiRichMd: MicroTeX sources at ${DISTRICHMD_MICROTEX_DIR}")
 
-find_package(DistImgui CONFIG REQUIRED)
+if(TARGET DistImgui::runtime)
+    # In-tree add_subdirectory: the parent project provides the DistImgui targets and variables.
+    set(DISTIMGUI_IN_TREE TRUE)
+else()
+    find_package(DistImgui CONFIG REQUIRED)
+    set(DISTIMGUI_IN_TREE FALSE)
+endif()
 if(NOT DistImgui_PACKING)
     message(FATAL_ERROR "DistImGuiRichMd: the installed DistImgui package is too old (no DistImgui_PACKING)")
 endif()
