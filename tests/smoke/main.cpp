@@ -8,7 +8,12 @@
 
 #include "imgui.h"
 
+#if defined(DISTIMGUIRICHMD_STATIC) || defined(DISTIMGUIRICHMD_SHARED)
+#define RICHMD_TEST_DIRECT 1
+#endif
+
 #include "dist/distimgui_renderer_null.h"
+#if !defined(RICHMD_TEST_DIRECT)
 #include "host/distimgui_host.h"
 #include "host/distimgui_host_services.h"
 #include "host/distimgui_plugin.h"
@@ -16,6 +21,7 @@
 #include "loader/distimgui_loader.h"
 #include "renderer/distimgui_renderer_caps.h"
 #include "sdk/distimgui_manifest.hpp"
+#endif
 
 #include <cmath>
 #include <cstdio>
@@ -127,7 +133,9 @@ FrameResult RunFrame(int context, int frame)
     ImGui::Render();
     ImDrawData* draw_data = ImGui::GetDrawData();
     distimgui_null_render_draw_data(draw_data);
+#if !defined(RICHMD_TEST_DIRECT)
     distimgui_host_services_poll();
+#endif
     result.draw_data = draw_data;
     result.hash = HashGeometry(draw_data);
     result.vertices = draw_data->TotalVtxCount;
@@ -151,11 +159,16 @@ bool HostAtlasHasFont(const char* name)
 
 int main(int argc, char** argv)
 {
+#if !defined(RICHMD_TEST_DIRECT)
     if (argc < 2)
     {
         std::fprintf(stderr, "usage: richmd_smoke_test <path-to-plugin>\n");
         return 2;
     }
+#else
+    (void)argc;
+    (void)argv;
+#endif
 
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -166,6 +179,10 @@ int main(int argc, char** argv)
     io.AddMousePosEvent(-3.402823466e+38F, -3.402823466e+38F);
     distimgui_null_init();
 
+#if defined(RICHMD_TEST_DIRECT)
+    CHECK(RichMd::Available(), "direct plugin is available");
+    CHECK(RichMd::Initialize(), "direct plugin initialize is a no-op returning true");
+#else
     distimgui_render_caps caps = {};
     CHECK(distimgui_renderer_caps(&caps) == 0, "null renderer reports its caps");
     distimgui_host_services_set_render_caps(&caps);
@@ -203,6 +220,9 @@ int main(int argc, char** argv)
     {
         return 1;
     }
+    CHECK(RichMd::Available(), "isolated plugin is loaded and available");
+    CHECK(RichMd::Initialize(), "isolated plugin initialize succeeds");
+#endif
     std::printf("library version: %s\n", RichMd::GetVersion().c_str());
     CHECK(RichMd::GetVersion() == "1.0.0", "imgui_rich_md version");
 
@@ -259,11 +279,22 @@ int main(int argc, char** argv)
     FrameResult folded = RunFrame(context, 5);
     CHECK(folded.vertices > 0, "foldable document renders");
 
+    const int parity_vertices = frames[3].vertices;
+    const int parity_folded_vertices = folded.vertices;
     RichMd::DestroyContext(context);
     CHECK(RichMd::GetHeadingCount(context) == 0, "destroyed context has no headings");
 
+#if defined(RICHMD_TEST_DIRECT)
+    RichMd::Shutdown();
+#else
     distimgui_loader_plugin_shutdown(plugin);
     distimgui_loader_plugin_close(plugin);
+#endif
+    std::printf("PARITY_SIGNATURE vertices=%d textures=%d headings=%d folded=%d\n",
+                parity_vertices,
+                host_texture_count,
+                heading_count,
+                parity_folded_vertices);
 
     if (g_failures != 0)
     {

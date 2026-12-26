@@ -6,12 +6,18 @@
 
 #include "imgui.h"
 
+#include "dist/distimgui_backend.h"
 #include "dist/distimgui_display.h"
 #include "dist/distimgui_fonts.h"
+
+#if defined(DISTIMGUIRICHMD_STATIC) || defined(DISTIMGUIRICHMD_SHARED)
+#define RICHMD_DEMO_DIRECT 1
+#else
 #include "host/distimgui_host_services.h"
 #include "host/distimgui_plugin.h"
 #include "loader/distimgui_loader.h"
 #include "renderer/distimgui_renderer_caps.h"
+#endif
 
 #include <cstdio>
 #include <string>
@@ -19,8 +25,10 @@
 namespace
 {
 int g_context = 0;
+#if !defined(RICHMD_DEMO_DIRECT)
 distimgui_plugin_handle* g_plugin = nullptr;
-const char* kPluginPath = "libdistimgui_richmd_plugin.dll";
+const char* kPluginPath = "libdistimgui_richmd_iplugin.dll";
+#endif
 bool g_foldable = false;
 bool g_show_toc = false;
 
@@ -122,10 +130,15 @@ void Ui(void* /*user*/)
 
 int main(int argc, char** argv)
 {
+#if defined(RICHMD_DEMO_DIRECT)
+    (void)argc;
+    (void)argv;
+#else
     if (argc > 1)
     {
         kPluginPath = argv[1];
     }
+#endif
 
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
@@ -136,6 +149,13 @@ int main(int argc, char** argv)
     }
     ImGui::GetIO().Fonts->AddFontDefault();
 
+#if defined(RICHMD_DEMO_DIRECT)
+    if (!RichMd::Available() || !RichMd::Initialize())
+    {
+        std::fprintf(stderr, "richmd plugin is not available\n");
+        return 2;
+    }
+#else
     distimgui_render_caps caps = {};
     caps.struct_size = sizeof(caps);
     std::snprintf(caps.backend, sizeof(caps.backend), "%s", "opengl3");
@@ -156,6 +176,7 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "plugin init failed: %s\n", reason != nullptr ? reason : "(no reason)");
         return 3;
     }
+#endif
 
     g_context = RichMd::CreateContextEx(RichMd::ContextFlag_WithLatex);
     if (g_context < 1)
@@ -167,20 +188,24 @@ int main(int argc, char** argv)
     distimgui_display_desc description = {};
     description.width = 1100;
     description.height = 760;
-    description.title = "imgui_rich_md - distimgui isolated plugin";
+    description.title = "imgui_rich_md - distimgui";
     description.visible = 1;
     distimgui_display* display = nullptr;
     if (distimgui_display_create(&description, &display) != 0)
     {
-        std::fprintf(stderr, "display module failed\n");
+        std::fprintf(stderr, "display failed (backend '%s')\n", distimgui_backend_current());
         return 5;
     }
     const int status = distimgui_display_run(display, Ui, nullptr);
     distimgui_display_destroy(display);
 
     RichMd::DestroyContext(g_context);
+#if defined(RICHMD_DEMO_DIRECT)
+    RichMd::Shutdown();
+#else
     distimgui_loader_plugin_shutdown(g_plugin);
     distimgui_loader_plugin_close(g_plugin);
+#endif
     ImGui::DestroyContext();
     return status == 0 ? 0 : 6;
 }

@@ -9,15 +9,26 @@
 // memory stay inside the plugin. Images loaded by the library are uploaded as host textures.
 
 #include "imgui.h"
+#if defined(DISTIMGUIRICHMD_DIRECT)
+#include "imgui_internal.h"
+#endif
 #include "imgui_rich_md/rich_md.h"
 #include "imgui_rich_md/rich_md_host.h"
+
+#include "tunnel/distimgui_tunnel.h"
+
+#if defined(DISTIMGUIRICHMD_DIRECT)
+#define DISTRICHMD_DIRECT 1
+#define ImGuiTunnel_BeginFrame() ((void)0)
+#define ImGuiTunnel_EndFrame() ((void)0)
+#else
 #include "imgui_tunnel_shim.h"
 
 #include "host/distimgui_host.h"
 #include "host/distimgui_plugin.h"
 #include "host/distimgui_ui_tunnel.h"
 #include "sdk/distimgui_sdk.hpp"
-#include "tunnel/distimgui_tunnel.h"
+#endif
 
 #include <cstdint>
 #include <cstdio>
@@ -48,7 +59,9 @@ struct RichSlot
 
 struct PluginState
 {
+#if !defined(DISTRICHMD_DIRECT)
     const distimgui_host_services* host = nullptr;
+#endif
     std::vector<RichSlot*> slots;  // context handle = index + 1
     std::string last_log;
 };
@@ -67,7 +80,28 @@ RichSlot* SlotFromHandle(int32_t handle)
 RichMd::MarkdownTexture UploadRgba(const unsigned char* rgba, int width, int height)
 {
     RichMd::MarkdownTexture texture;
-    if (g_state == nullptr || g_state->host == nullptr || g_state->host->texture_create == nullptr || rgba == nullptr || width <= 0 || height <= 0)
+    if (g_state == nullptr || rgba == nullptr || width <= 0 || height <= 0)
+    {
+        return texture;
+    }
+#if defined(DISTRICHMD_DIRECT)
+    if (ImGui::GetCurrentContext() == nullptr)
+    {
+        return texture;
+    }
+    ImTextureData* tex = IM_NEW(ImTextureData)();
+    tex->Create(ImTextureFormat_RGBA32, width, height);
+    std::memcpy(tex->GetPixels(), rgba, static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
+    tex->SetStatus(ImTextureStatus_WantCreate);
+    ImGui::RegisterUserTexture(tex);
+    texture.ref = tex->GetTexRef();
+    texture.size = ImVec2(static_cast<float>(width), static_cast<float>(height));
+    // The texture stays registered with Dear ImGui for the lifetime of the process; the renderer
+    // owns its GPU resource and releasing it safely would need renderer-side destruction tracking.
+    texture.keepAlive = std::shared_ptr<void>(tex, [](void*) {});
+    return texture;
+#else
+    if (g_state->host == nullptr || g_state->host->texture_create == nullptr)
     {
         return texture;
     }
@@ -97,6 +131,7 @@ RichMd::MarkdownTexture UploadRgba(const unsigned char* rgba, int width, int hei
                                                   }
                                               });
     return texture;
+#endif
 }
 
 void PluginLog(const std::string& message)
@@ -836,6 +871,33 @@ const distimgui_tunnel_entry kEntries[] = {
     {"GetVersion", 1u, 1u, 1u, kBuf, &AdaptGetVersion},
 };
 
+#if defined(DISTRICHMD_DIRECT)
+extern "C" int distimgui_richmd_invoke(const char* function, distimgui_arg* args, std::uint32_t count, std::int32_t* result)
+{
+    if (function == nullptr)
+    {
+        return DISTIMGUI_CALL_UNKNOWN_FUNCTION;
+    }
+    if (g_state == nullptr)
+    {
+        PluginState* state = new PluginState();
+        g_state = state;
+        RichMd::HostServices services;
+        services.UploadRgba = &UploadRgba;
+        services.Log = &PluginLog;
+        RichMd::SetHostServices(services);
+    }
+    for (const distimgui_tunnel_entry& entry : kEntries)
+    {
+        if (entry.name != nullptr && std::strcmp(entry.name, function) == 0)
+        {
+            return entry.adapter(args, count, result);
+        }
+    }
+    return DISTIMGUI_CALL_UNKNOWN_FUNCTION;
+}
+}  // namespace
+#else
 /* ------------------------------------------------------------------ plugin lifecycle */
 
 const char* CompilerName()
@@ -1017,3 +1079,4 @@ extern "C" DISTIMGUI_PLUGIN_API const distimgui_plugin_export* distimgui_plugin_
 {
     return &kExport;
 }
+#endif  // DISTRICHMD_DIRECT

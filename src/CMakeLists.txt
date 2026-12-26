@@ -1,5 +1,7 @@
 # Unmodified upstream imgui_rich_md (+ md4c, MicroTeX, stb_image, embedded fonts and images),
-# compiled against the host's Dear ImGui headers for types only.
+# compiled against the host's Dear ImGui headers. The same archives are linked into every plugin
+# mode: in STATIC/SHARED their Dear ImGui calls resolve to the host runtime; in IPLUGIN they
+# resolve to imgui_tunnel_shim.cpp.
 set(DISTRICHMD_LIB_DIR "${DISTRICHMD_UPSTREAM_DIR}/imgui_rich_md")
 set(DISTRICHMD_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
 file(MAKE_DIRECTORY "${DISTRICHMD_GENERATED_DIR}")
@@ -35,10 +37,9 @@ target_compile_definitions(richmd_upstream PUBLIC
     IMGUI_RICHMD_WITH_MERMAID
     IMGUI_RICHMD_WITH_LATEX
     IMGUI_RICHMD_EMBED_ASSETS)
-target_include_directories(richmd_upstream PUBLIC
-    "${DISTRICHMD_UPSTREAM_DIR}"
-    "${DISTRICHMD_LIB_DIR}")
 target_include_directories(richmd_upstream PRIVATE
+    "${DISTRICHMD_UPSTREAM_DIR}"
+    "${DISTRICHMD_LIB_DIR}"
     "${DISTRICHMD_MD4C_DIR}/src"
     "${DISTRICHMD_GENERATED_DIR}"
     "${DISTIMGUICT_IMGUI_INCLUDE_DIR}"
@@ -58,10 +59,9 @@ add_library(richmd_latex STATIC
     "${DISTRICHMD_LIB_DIR}/backends/latex/rich_md_latex.cpp"
     "${DISTRICHMD_LIB_DIR}/backends/latex/internal/graphic_freetype.cpp")
 target_compile_features(richmd_latex PUBLIC cxx_std_17)
-target_include_directories(richmd_latex PUBLIC
-    "${DISTRICHMD_UPSTREAM_DIR}"
-    "${DISTRICHMD_LIB_DIR}")
 target_include_directories(richmd_latex PRIVATE
+    "${DISTRICHMD_UPSTREAM_DIR}"
+    "${DISTRICHMD_LIB_DIR}"
     "${DISTIMGUICT_IMGUI_INCLUDE_DIR}"
     "${DISTIMGUI_INCLUDE_DIR}")
 target_link_libraries(richmd_latex PUBLIC microtex Freetype::Freetype)
@@ -88,36 +88,80 @@ imgui_richmd_embed_files(richmd_upstream imgui_richmd_embedded_assets
         fonts/latex/latinmodern-math.otf
         images/markdown_broken_image.png)
 
-# The plugin: tunnel adapters plus the Dear ImGui API adapter over the host UI tunnel. No Dear ImGui
-# source is compiled or linked here.
-add_library(distimgui_richmd_plugin SHARED
-    plugin.cpp
-    imgui_tunnel_shim.cpp)
-target_include_directories(distimgui_richmd_plugin PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${DISTIMGUI_INCLUDE_DIR}"
-    "${DISTIMGUICT_IMGUI_INCLUDE_DIR}"
-    "${DISTRICHMD_UPSTREAM_DIR}"
-    "${DISTRICHMD_LIB_DIR}")
-target_compile_options(distimgui_richmd_plugin PRIVATE -Wall -Wextra -Wpedantic)
-set_target_properties(distimgui_richmd_plugin PROPERTIES
-    CXX_STANDARD 17
-    CXX_STANDARD_REQUIRED ON
-    CXX_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN ON
-    POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(distimgui_richmd_plugin PRIVATE richmd_upstream)
-if(WIN32)
-    target_link_libraries(distimgui_richmd_plugin PRIVATE shell32)
-    target_link_options(distimgui_richmd_plugin PRIVATE
-        -static-libgcc -static-libstdc++
-        -Wl,--no-undefined
-        -Wl,--exclude-libs,ALL
-        -Wl,--enable-runtime-pseudo-reloc)
-else()
-    target_link_options(distimgui_richmd_plugin PRIVATE
-        -static-libgcc -static-libstdc++
-        -Wl,-z,defs
-        -Wl,-z,nodelete
-        -Wl,--exclude-libs,ALL)
+function(distimgui_richmd_configure_target target)
+    target_include_directories(${target} PUBLIC
+        "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+        "$<INSTALL_INTERFACE:include>")
+    target_include_directories(${target} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${DISTIMGUI_INCLUDE_DIR}"
+        "${DISTIMGUICT_IMGUI_INCLUDE_DIR}"
+        "${DISTRICHMD_UPSTREAM_DIR}"
+        "${DISTRICHMD_LIB_DIR}")
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    set_target_properties(${target} PROPERTIES
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+        POSITION_INDEPENDENT_CODE ON)
+endfunction()
+
+if(STATIC)
+    add_library(distimgui_richmd_static STATIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp")
+    distimgui_richmd_configure_target(distimgui_richmd_static)
+    target_compile_definitions(distimgui_richmd_static PRIVATE
+        DISTIMGUIRICHMD_STATIC=1 DISTIMGUIRICHMD_DIRECT=1)
+    target_compile_definitions(distimgui_richmd_static INTERFACE DISTIMGUIRICHMD_STATIC=1)
+    target_link_libraries(distimgui_richmd_static PUBLIC richmd_upstream DistImgui::runtime)
+    set_target_properties(distimgui_richmd_static PROPERTIES
+        CXX_STANDARD ${DISTRICHMD_DIRECT_CXX_STANDARD}
+        CXX_STANDARD_REQUIRED ON
+        OUTPUT_NAME distimgui_richmd_static
+        EXPORT_NAME plugin_static)
+endif()
+
+if(SHARED)
+    add_library(distimgui_richmd_shared SHARED
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp")
+    distimgui_richmd_configure_target(distimgui_richmd_shared)
+    target_compile_definitions(distimgui_richmd_shared PRIVATE
+        DISTIMGUIRICHMD_SHARED=1 DISTIMGUIRICHMD_DIRECT=1)
+    target_compile_definitions(distimgui_richmd_shared INTERFACE DISTIMGUIRICHMD_SHARED=1)
+    target_link_libraries(distimgui_richmd_shared PRIVATE richmd_upstream)
+target_link_libraries(distimgui_richmd_shared PUBLIC DistImgui::runtime)
+    if(WIN32)
+        target_link_libraries(distimgui_richmd_shared PRIVATE shell32)
+        target_link_options(distimgui_richmd_shared PRIVATE
+            -Wl,--export-all-symbols -Wl,--enable-runtime-pseudo-reloc)
+    else()
+        target_link_options(distimgui_richmd_shared PRIVATE -Wl,-z,defs)
+    endif()
+    set_target_properties(distimgui_richmd_shared PROPERTIES
+        CXX_STANDARD ${DISTRICHMD_DIRECT_CXX_STANDARD}
+        CXX_STANDARD_REQUIRED ON
+        OUTPUT_NAME distimgui_richmd_shared
+        EXPORT_NAME plugin_shared)
+endif()
+
+if(IPLUGIN)
+    add_library(distimgui_richmd_iplugin SHARED
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/imgui_tunnel_shim.cpp")
+    distimgui_richmd_configure_target(distimgui_richmd_iplugin)
+    target_compile_definitions(distimgui_richmd_iplugin PRIVATE DISTIMGUIRICHMD_IPLUGIN=1)
+    target_compile_definitions(distimgui_richmd_iplugin INTERFACE DISTIMGUIRICHMD_IPLUGIN=1)
+    target_link_libraries(distimgui_richmd_iplugin PRIVATE richmd_upstream)
+    target_link_options(distimgui_richmd_iplugin PRIVATE -static-libgcc -static-libstdc++)
+    if(WIN32)
+        target_link_libraries(distimgui_richmd_iplugin PRIVATE shell32)
+        target_link_options(distimgui_richmd_iplugin PRIVATE
+            -Wl,--no-undefined -Wl,--exclude-libs,ALL -Wl,--enable-runtime-pseudo-reloc)
+    else()
+        target_link_options(distimgui_richmd_iplugin PRIVATE -Wl,-z,defs -Wl,-z,nodelete -Wl,--exclude-libs,ALL)
+    endif()
+    set_target_properties(distimgui_richmd_iplugin PROPERTIES
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON
+        OUTPUT_NAME distimgui_richmd_iplugin
+        EXPORT_NAME plugin_iplugin)
 endif()

@@ -1,0 +1,13 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(DistImgui CONFIG)
+find_dependency(Freetype)
+
+set(DistImGuiRichMd_INCLUDE_DIR "${PACKAGE_PREFIX_DIR}/include")
+set(DistImGuiRichMd_STATIC @STATIC@)
+set(DistImGuiRichMd_SHARED @SHARED@)
+set(DistImGuiRichMd_IPLUGIN @IPLUGIN@)
+
+include("${CMAKE_CURRENT_LIST_DIR}/DistImGuiRichMdTargets.cmake")
+check_required_components(DistImGuiRichMd)

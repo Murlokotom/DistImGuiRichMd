@@ -1,38 +1,53 @@
 # DistImGuiRichMd
 
-[imgui_rich_md](https://github.com/pthom/imgui_rich_md) as an isolated **distimgui** widget plugin.
-Rich Markdown rendered inside Dear ImGui windows (selectable text, headings, tables, code blocks,
-images, admonitions, Mermaid diagrams and **LaTeX formulas** through MicroTeX + FreeType) runs in a
-separate plugin DLL and talks to the host only through the distimgui C ABI and the host UI tunnel.
+[imgui_rich_md](https://github.com/pthom/imgui_rich_md) as a **distimgui** widget plugin. Rich
+Markdown (selectable text, headings, tables, code blocks, images, admonitions, Mermaid diagrams and
+LaTeX formulas through MicroTeX + FreeType) renders inside host Dear ImGui windows.
 
-- Upstream `imgui_rich_md` is downloaded unmodified at configure time from the pinned commit
-  `933764299f0231931f676fa546d889f1135f763b` (MIT).
-- `md4c` is downloaded unmodified from the pinned commit `f9e5eb232b95b737373ae706648cb75bd259ed1a`
-  (MIT).
-- `MicroTeX` (pthom fork, `imgui_bundle` branch) is downloaded unmodified from the pinned commit
-  `9db45fc428fb6535c7af3d0387a3499fcd23b146` (MIT) and compiled as a static library for the LaTeX
-  backend; FreeType is located with CMake `find_package(Freetype)` and linked dynamically.
-- The plugin compiles the upstream sources against the host's Dear ImGui headers for **types and
-  enums only**; no Dear ImGui source is compiled into or linked by the plugin. Every Dear ImGui call
-  goes through `distimgui_ui_tunnel` (host services version 5, UI tunnel version 4).
-- Markdown fonts are registered in the host's font atlas; images decoded by the library and LaTeX
-  formula bitmaps rasterized by MicroTeX + FreeType are uploaded as host textures
-  (`texture_create`). The fonts, the Latin Modern Math metrics/font (`latinmodern-math.clm1` and
-  `.otf`) and the broken-image asset are embedded in the plugin (gzipped, inflated by the bundled
-  `stb_image`).
-- The plugin exports only `distimgui_plugin_export_v1` and depends on no distimgui or Dear ImGui DLL.
+Upstream sources are downloaded unmodified at configure time from pinned commits:
 
-## Requirements
+- `imgui_rich_md`: `933764299f0231931f676fa546d889f1135f763b` (MIT);
+- `md4c`: `f9e5eb232b95b737373ae706648cb75bd259ed1a` (MIT);
+- `MicroTeX` (pthom fork): `9db45fc428fb6535c7af3d0387a3499fcd23b146` (MIT);
+- FreeType is located with `find_package(Freetype)` and linked dynamically.
 
-- A distimgui installation built with host services v5 and **UI tunnel v4** (distimgui 0.3
-  groundwork or newer, broker protocol v3 for the broker test). The plugin refuses older hosts with
-  `DISTIMGUI_PLUGIN_UNSUPPORTED`.
+## Three modes, one header
+
+| Mode | Option | Output | How it draws |
+|---|---|---|---|
+| Static | `STATIC` | `libdistimgui_richmd_static.a` | calls the host Dear ImGui directly |
+| Shared | `SHARED` | `libdistimgui_richmd_shared.dll` + import lib | calls the host shared runtime directly |
+| Isolated | `IPLUGIN` | `libdistimgui_richmd_iplugin.dll` | isolated C ABI + UI tunnel v4 |
+
+All options default to `ON`; enabled modes build together with distinct names. The single public
+header `include/distimgui_richmd/richmd.hpp` selects its implementation with:
+
+- `DISTIMGUIRICHMD_STATIC` / `DISTIMGUIRICHMD_SHARED`: direct linked calls (library mandatory);
+- `DISTIMGUIRICHMD_IPLUGIN` (default when no macro is defined): tunnel calls, no-ops/defaults when
+  the plugin is not loaded.
+
+Every mode provides `Available()`, `Initialize()` and `Shutdown()`: true/no-op in STATIC/SHARED;
+`Available()` checks that the `richmd` module is loaded and `Initialize()` returns `Available()` in
+IPLUGIN; `Shutdown()` is a no-op.
+
+The namespace `RichMd` exposes free functions: `CreateContext`, `CreateContextEx`
+(`ContextFlag_WithLatex`), `DestroyContext`, `Render`, `RenderRaw`, `RenderDocument`,
+`BeginDocument`/`EndDocument`, `RenderFolding`, `ScrollToHeading`, heading getters, `HasLatex`,
+`TakeLinkClick`, `TakeLog`, `SetAssetsFolder`, `GetVersion`. Contexts are opaque integer handles.
+
+In STATIC/SHARED the unmodified upstream code calls the host Dear ImGui runtime directly (fonts are
+added to the host atlas and textures are registered through Dear ImGui's texture system). In IPLUGIN
+`src/imgui_tunnel_shim.cpp` forwards all Dear ImGui calls through `distimgui_ui_tunnel` (host
+services v5, UI tunnel v4), fonts are added to the host atlas and images/formula bitmaps are uploaded
+as host textures. Frame and current-window semantics are the same in all modes.
+
+## Requirements and building
+
+- An installed distimgui package (`SINGLE_SHARED` + `OPENGL3_GLFW` + `IPLUGIN_SUPPORT=ON` is the
+  reference).
 - MinGW-w64 GCC/Clang, CMake 3.20+, Ninja, FreeType development files (MSYS2 UCRT64 provides
-  `libfreetype-6.dll` and `libfreetype.dll.a`; the plugin DLL depends on `libfreetype-6.dll` at
-  runtime, so it must be on `PATH` next to `libwinpthread-1.dll`).
-- Network access at configure time (or the source directories passed explicitly, see below).
-
-## Build and test
+  `libfreetype-6.dll` and `libfreetype.dll.a`; put it on `PATH` at runtime).
+- Network access at configure time, or local source directories (see below).
 
 ```sh
 cmake -S . -B build -G Ninja -DDistImgui_DIR=<prefix>/lib/cmake/DistImgui
@@ -40,15 +55,11 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-The tests load the plugin into a host that links Dear ImGui with the null renderer:
+Options: `-DSTATIC=ON|OFF`, `-DSHARED=ON|OFF`, `-DIPLUGIN=ON|OFF`,
+`-DDISTRICHMD_BUILD_TESTS=ON|OFF`, `-DDISTRICHMD_BUILD_EXAMPLES=ON|OFF`. Configure validates host
+packing, compiler/ABI and `IPLUGIN_SUPPORT`.
 
-| Test | What it checks |
-|---|---|
-| `richmd_smoke` | manifest and service range, `CreateContextEx(ContextFlag_WithLatex)`, `HasLatex`, `RenderDocument`/`Render`/`RenderFolding`, Roboto/Inconsolata fonts present in the host atlas, the markdown image and two LaTeX formulas (inline + display) uploaded as host textures, headings (level/text/slug/y), stable geometry |
-| `richmd_no_host_imports` | the DLL does not depend on `imgui` or `dist_imgui` |
-| `richmd_broker` | the same plugin runs in `distimgui_broker.exe`: `CreateContextEx` with LaTeX, `RenderDocument` with formulas, heading getters and `DestroyContext` work over the broker CALL channel and the UI tunnel over IPC; the formula bitmaps are uploaded as host textures through the broker |
-
-To use local copies of the upstream sources instead of downloading:
+Local sources:
 
 ```sh
 cmake -S . -B build -G Ninja -DDistImgui_DIR=<prefix>/lib/cmake/DistImgui \
@@ -57,73 +68,46 @@ cmake -S . -B build -G Ninja -DDistImgui_DIR=<prefix>/lib/cmake/DistImgui \
   -DDISTRICHMD_MICROTEX_DIR=<dir containing lib/microtex.h>
 ```
 
-## Usage
+Demos are `richmd_demo_static`, `richmd_demo_shared`, `richmd_demo_iplugin`.
 
-```cpp
-#include "distimgui_richmd/richmd.hpp"
+## Consuming from CMake
 
-// load and initialise the plugin with the distimgui loader as usual
-// ContextFlag_WithLatex enables $...$ and $$...$$ formulas (MicroTeX + FreeType)
-int md = RichMd::CreateContextEx(RichMd::ContextFlag_WithLatex);
-bool latex = RichMd::HasLatex(md);
-
-// every frame, inside an open host window:
-RichMd::RenderDocument(md, "##readme", "# Hello\n\nSome **markdown** text.");
-
-// or, for markdown placed between other widgets:
-RichMd::Render(md, "Some *markdown* text.");
-
-// headings of the last render (for a table of contents):
-for (int i = 0; i < RichMd::GetHeadingCount(md); i++)
-    ImGui::Text("%d %s (#%s)", RichMd::GetHeadingLevel(md, i), RichMd::GetHeadingText(md, i).c_str(),
-                RichMd::GetHeadingSlug(md, i).c_str());
-
-std::string link = RichMd::TakeLinkClick(md);  // empty when no link was clicked
-RichMd::DestroyContext(md);
+```cmake
+find_package(DistImgui CONFIG REQUIRED)
+find_package(DistImGuiRichMd CONFIG REQUIRED)
+target_link_libraries(app PRIVATE DistImGuiRichMd::plugin_static) # or plugin_shared / plugin_iplugin
 ```
 
-The complete usage guide (host-side API, an example for every function, tunnel notes, LaTeX and
-broker calls) is in [`doc/usage.md`](doc/usage.md).
+The target propagates `DISTIMGUIRICHMD_STATIC` / `_SHARED` / `_IPLUGIN`. IPLUGIN is loaded with
+`distimgui_loader_plugin_init()` (host services v5, UI tunnel v4).
 
-The full API is in [`include/distimgui_richmd/richmd.hpp`](include/distimgui_richmd/richmd.hpp):
+## Tests
 
-- contexts: `CreateContext`, `CreateContextEx` (option flags, including `ContextFlag_WithLatex`),
-  `DestroyContext`;
-- rendering: `Render`, `RenderRaw`, `RenderDocument`, `BeginDocument`/`EndDocument`,
-  `RenderFolding`, `ScrollToHeading`;
-- headings: `GetHeadingCount`, `GetHeadingLevel`, `GetHeadingY`, `IsHeadingHidden`,
-  `GetHeadingText`, `GetHeadingSlug`;
-- options and callbacks: `SetSelectableTextDefault`, `SetFoldableHeadings`, `HasLatex`,
-  `TakeLinkClick`, `TakeLog`, `SetAssetsFolder`, `GetVersion`.
+| Test | What it checks |
+|---|---|
+| `richmd_smoke_static`, `richmd_smoke_shared`, `richmd_smoke_iplugin` | version, `CreateContextEx(ContextFlag_WithLatex)`, `HasLatex`, rendering, Roboto/Inconsolata fonts in the host atlas, image and LaTeX formula host textures, headings, stable geometry; IPLUGIN also checks manifest and service range |
+| `richmd_no_host_imports` | the IPLUGIN DLL imports no `imgui`/`dist_imgui` symbol |
+| `richmd_broker` | IPLUGIN plugin runs in `distimgui_broker.exe` over shared memory (Windows) |
+| `richmd_mode_parity` | all built modes produce the same functional signature (vertices, textures, headings, folded render) |
 
-The interactive demo is built with the examples (`richmd_demo <plugin.dll>`); it uses the
-`glfw_gl3` display module and shows the document with a heading sidebar.
+The complete usage guide is in [`doc/usage.md`](doc/usage.md).
 
 ## Not included / limitations
 
-- The code-editor (ImGuiColorTextEdit) and URL-download (libcurl) backends are not compiled: code
-  blocks are plain monospaced text with a copy button, URL images are shown as broken.
-- LaTeX formulas require `ContextFlag_WithLatex` at context creation (upstream
-  `MarkdownOptions::withLatex` is off by default); an invalid formula falls back to its source.
-- The plugin DLL depends on `libfreetype-6.dll` (FreeType) in addition to the C runtime and
-  `libwinpthread-1.dll`; because imgui_rich_md's LaTeX wrapper registers a process-exit handler,
-  the plugin module is pinned in memory until process exit (closing it unloads its state but not
-  its code).
-- `MarkdownFontOptions::mergeFonts` is not merged into a font in the host atlas: a merge source
-  returns the base font (the host can merge its own fonts into its atlas).
-- `InputTextWithHint` callbacks (`CallbackHistory`, `CallbackAlways`) are not invoked: the find bar
-  text is edited in a host-owned buffer; the previous/next buttons and matches list work, the
-  arrow-key history shortcut inside the field does not.
-- In the broker process, `text_unformatted` (used by `Text`/`TextUnformatted`) is limited to 511
-  bytes per call; wrapped text, disabled text, tooltips and draw-list text with an explicit font
-  use the blob channel and are not truncated. `InputText` results are limited to 4095 bytes.
-- The plugin reads the host frame state and style on every plugin call; it does not keep a Dear
-  ImGui context of its own.
+- The code-editor and URL-download backends are not compiled: code blocks are plain monospaced text
+  with a copy button, URL images are shown as broken.
+- LaTeX formulas require `ContextFlag_WithLatex`; invalid formulas fall back to their source.
+- `MarkdownFontOptions::mergeFonts` returns the base font.
+- `InputTextWithHint` callbacks are not invoked (find bar edits a host buffer; previous/next and
+  matches work, arrow-key history does not).
+- In the broker process (IPLUGIN), `text_unformatted` is limited to 511 bytes per call and
+  `InputText` results to 4095 bytes.
+- In IPLUGIN the plugin module is pinned in Windows memory because the LaTeX wrapper registers a
+  process-exit handler; closing it unloads state but not code.
 
 ## Licenses
 
-The wrapper code in this repository is MIT (see `LICENSE`). The downloaded upstream sources keep
-their own licenses: imgui_rich_md (MIT, Copyright Pascal Thomet; renderer originally by Dmitry
-Mekhontsev), md4c (MIT, Martin Mitáš), MicroTeX (MIT), FreeType (FreeType License / GPLv2),
-stb_image (public domain / MIT, Sean Barrett), Roboto (Apache 2.0), Inconsolata (OFL), Latin Modern
-Math (GUST Font License). See `THIRD_PARTY_LICENSES.md` in the upstream archive for details.
+The wrapper is MIT (see `LICENSE`). Upstream components keep their licenses: imgui_rich_md (MIT),
+md4c (MIT), MicroTeX (MIT), FreeType (FreeType License / GPLv2), stb_image (public domain / MIT),
+Roboto (Apache 2.0), Inconsolata (OFL), Latin Modern Math (GUST Font License). See
+`THIRD_PARTY_LICENSES.md` in the upstream archive.
