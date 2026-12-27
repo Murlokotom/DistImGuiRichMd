@@ -1026,7 +1026,7 @@ const char* PluginManifest()
 {
     static const std::string manifest = []()
     {
-        distimgui::sdk::Manifest m("richmd", "imgui_rich_md isolated rich markdown renderer", "0.1.0", CompilerName());
+        distimgui::sdk::Manifest m("richmd", "imgui_rich_md isolated rich markdown renderer", "1.0.0", CompilerName());
         m.services(5, 5)
             .capability("widgets", "true")
             .capability("markdown", "true")
@@ -1068,7 +1068,7 @@ const distimgui_plugin_export kExport = {
     5u,
     "richmd",
     "imgui_rich_md isolated rich markdown renderer",
-    "0.1.0",
+    "1.0.0",
 #if defined(__clang__)
     "clang " __clang_version__,
 #elif defined(__GNUC__)

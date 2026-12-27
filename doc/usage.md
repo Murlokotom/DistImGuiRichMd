@@ -237,8 +237,8 @@ section and the tunnel notes describe the IPLUGIN path.
   `texture_destroy`. They are drawn with `ImGui::Image` → UI tunnel `image`, which resolves the host
   texture id to the host `ImTextureRef`.
 - **LaTeX backend.** The pinned `pthom/MicroTeX` fork is built as a static library (typeface-only
-  glyph rendering, no auto font find); FreeType is found with `find_package(Freetype)` and linked
-  dynamically. The Latin Modern Math `.clm1` metrics and `.otf` font are embedded gzipped assets;
+  glyph rendering, no auto font find); `STATIC`/`SHARED` link FreeType dynamically while `IPLUGIN`
+  links a bundled static FreeType copy. The Latin Modern Math `.clm1` metrics and `.otf` font are embedded gzipped assets;
   the upstream default `HostServices::RenderLatex` initializes MicroTeX from memory on the first
   formula. `MarkdownOptions::withLatex` is enabled by `ContextFlag_WithLatex`. Invalid formulas are
   caught by the upstream wrapper and shown as their source.
@@ -647,7 +647,7 @@ With a display module use `distimgui_display_run(display, ui_callback, user)`; s
   URL images are shown as broken.
 - **LaTeX option.** Formulas require `ContextFlag_WithLatex` when the context is created (upstream
   `MarkdownOptions::withLatex` defaults to off). Invalid formulas fall back to their source text.
-  `libfreetype-6.dll` must be available at runtime.
+  The `IPLUGIN` library embeds FreeType statically, so no FreeType runtime DLL is needed.
 - **Font merging.** `MarkdownFontOptions::mergeFonts` is not merged into the host font: a merge
   source returns the base font (the host can merge its own fonts into its atlas).
 - **InputText callbacks.** `InputTextWithHint` callbacks (`CallbackHistory`, `CallbackAlways`) are

@@ -9,7 +9,9 @@ Upstream sources are downloaded unmodified at configure time from pinned commits
 - `imgui_rich_md`: `933764299f0231931f676fa546d889f1135f763b` (MIT);
 - `md4c`: `f9e5eb232b95b737373ae706648cb75bd259ed1a` (MIT);
 - `MicroTeX` (pthom fork): `9db45fc428fb6535c7af3d0387a3499fcd23b146` (MIT);
-- FreeType is located with `find_package(Freetype)` and linked dynamically.
+- `STATIC`/`SHARED` locate FreeType with `find_package(Freetype)` and link it dynamically;
+  `IPLUGIN` downloads a pinned FreeType source and links a private static PIC copy with image and
+  compression helpers disabled, so the isolated library has no external FreeType dependency.
 
 ## Three modes, one header
 
@@ -46,8 +48,7 @@ as host textures. Frame and current-window semantics are the same in all modes.
 - An installed distimgui package (`SINGLE_SHARED` + `OPENGL3_GLFW` + `IPLUGIN_SUPPORT=ON` is the
   reference).
 - MinGW-w64 GCC/Clang on Windows or GCC/Clang on Linux, CMake 3.20+, Ninja, FreeType development
-  files (MSYS2 UCRT64 provides `libfreetype-6.dll` and `libfreetype.dll.a`; put it on `PATH` at
-  runtime; on Linux use `libfreetype-dev`).
+  files (needed at configure time and for `STATIC`/`SHARED`; `IPLUGIN` embeds its own static copy).
 - Network access at configure time, or local source directories (see below).
 
 ```sh
@@ -150,3 +151,15 @@ if (call.exec(&result) != DISTIMGUI_CALL_OK) { /* call.error() */ }
 
 The distimgui host documentation describes the plugin-side UI tunnel shim and the
 Runner/display/screenshot helpers.
+
+## Releases
+
+Version tags (`v<version>`) trigger the GitHub Actions release workflow. Each release attaches:
+
+- source archives (`-source.zip` and `-source.tar.gz`);
+- isolated-module archives for Windows x64 (`.zip`) and Linux x64 (`.tar.gz`) containing the
+  `IPLUGIN` library, the public header, `LICENSE` and `README.md`.
+
+The plugin libraries statically include the C/C++ runtime and bundled helper libraries; on Windows
+they import only Windows system DLLs, and on Linux they depend only on the standard system C/math
+runtime.

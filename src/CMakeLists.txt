@@ -7,7 +7,6 @@ set(DISTRICHMD_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
 file(MAKE_DIRECTORY "${DISTRICHMD_GENERATED_DIR}")
 
 find_package(Freetype REQUIRED)
-
 # MicroTeX (LaTeX backend): static library, glyphs rasterized through FreeType by imgui_rich_md
 # (typeface only, no vector paths; fonts are given explicitly from memory).
 set(MICROTEX_BUILD_STATIC ON)
@@ -61,23 +60,37 @@ set_target_properties(richmd_upstream PROPERTIES
     POSITION_INDEPENDENT_CODE ON)
 
 # LaTeX backend: imgui_rich_md's MicroTeX + FreeType wrapper (RGBA formula bitmaps).
-add_library(richmd_latex STATIC
+set(DISTRICHMD_LATEX_SOURCES
     "${DISTRICHMD_LIB_DIR}/backends/latex/rich_md_latex.cpp"
     "${DISTRICHMD_LIB_DIR}/backends/latex/internal/graphic_freetype.cpp")
-target_compile_features(richmd_latex PUBLIC cxx_std_17)
-target_include_directories(richmd_latex PRIVATE
-    "${DISTRICHMD_UPSTREAM_DIR}"
-    "${DISTRICHMD_LIB_DIR}"
-    "${DISTIMGUICT_IMGUI_INCLUDE_DIR}"
-    "${DISTIMGUI_INCLUDE_DIR}")
+
+function(districhmd_configure_latex target)
+    target_compile_features(${target} PUBLIC cxx_std_17)
+    target_include_directories(${target} PRIVATE
+        "${DISTRICHMD_UPSTREAM_DIR}"
+        "${DISTRICHMD_LIB_DIR}"
+        "${DISTIMGUICT_IMGUI_INCLUDE_DIR}"
+        "${DISTIMGUI_INCLUDE_DIR}"
+        ${FREETYPE_INCLUDE_DIRS})
+    set_target_properties(${target} PROPERTIES
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+        POSITION_INDEPENDENT_CODE ON)
+endfunction()
+
+add_library(richmd_latex STATIC ${DISTRICHMD_LATEX_SOURCES})
+districhmd_configure_latex(richmd_latex)
 target_link_libraries(richmd_latex PUBLIC microtex Freetype::Freetype)
-set_target_properties(richmd_latex PROPERTIES
-    CXX_STANDARD 17
-    CXX_STANDARD_REQUIRED ON
-    CXX_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN ON
-    POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(richmd_upstream PUBLIC richmd_latex)
+
+if(IPLUGIN)
+    # Static FreeType variant so the isolated plugin has no external FreeType dependency.
+    districhmd_provide_bundled_freetype(DISTRICHMD_BUNDLED_FREETYPE)
+    add_library(richmd_latex_iplugin STATIC ${DISTRICHMD_LATEX_SOURCES})
+    districhmd_configure_latex(richmd_latex_iplugin)
+    target_link_libraries(richmd_latex_iplugin PUBLIC microtex ${DISTRICHMD_BUNDLED_FREETYPE})
+endif()
 
 # Embed the fonts, the LaTeX math font and the broken-image asset (gzipped at build time by the
 # upstream cmake helper).
@@ -118,7 +131,7 @@ if(STATIC)
     target_compile_definitions(distimgui_richmd_static PRIVATE
         DISTIMGUIRICHMD_STATIC=1 DISTIMGUIRICHMD_DIRECT=1)
     target_compile_definitions(distimgui_richmd_static INTERFACE DISTIMGUIRICHMD_STATIC=1)
-    target_link_libraries(distimgui_richmd_static PUBLIC richmd_upstream DistImgui::runtime)
+    target_link_libraries(distimgui_richmd_static PUBLIC richmd_upstream richmd_latex DistImgui::runtime)
     set_target_properties(distimgui_richmd_static PROPERTIES
         CXX_STANDARD ${DISTRICHMD_DIRECT_CXX_STANDARD}
         CXX_STANDARD_REQUIRED ON
@@ -133,8 +146,8 @@ if(SHARED)
     target_compile_definitions(distimgui_richmd_shared PRIVATE
         DISTIMGUIRICHMD_SHARED=1 DISTIMGUIRICHMD_DIRECT=1)
     target_compile_definitions(distimgui_richmd_shared INTERFACE DISTIMGUIRICHMD_SHARED=1)
-    target_link_libraries(distimgui_richmd_shared PRIVATE richmd_upstream)
-target_link_libraries(distimgui_richmd_shared PUBLIC DistImgui::runtime)
+    target_link_libraries(distimgui_richmd_shared PRIVATE richmd_upstream richmd_latex)
+    target_link_libraries(distimgui_richmd_shared PUBLIC DistImgui::runtime)
     if(WIN32)
         target_link_libraries(distimgui_richmd_shared PRIVATE shell32)
         target_link_options(distimgui_richmd_shared PRIVATE
@@ -156,7 +169,7 @@ if(IPLUGIN)
     distimgui_richmd_configure_target(distimgui_richmd_iplugin)
     target_compile_definitions(distimgui_richmd_iplugin PRIVATE DISTIMGUIRICHMD_IPLUGIN=1)
     target_compile_definitions(distimgui_richmd_iplugin INTERFACE DISTIMGUIRICHMD_IPLUGIN=1)
-    target_link_libraries(distimgui_richmd_iplugin PRIVATE richmd_upstream)
+    target_link_libraries(distimgui_richmd_iplugin PRIVATE richmd_upstream richmd_latex_iplugin)
     if(WIN32)
         target_link_libraries(distimgui_richmd_iplugin PRIVATE shell32)
         # Isolated plugin: statically link the C/C++ runtime and winpthread into the DLL.

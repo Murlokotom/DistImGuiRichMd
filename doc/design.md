@@ -49,7 +49,9 @@ and `.otf` font, the broken-image PNG) are compressed with the upstream
 imgui_rich_md uses (`MICROTEX_BUILD_STATIC=ON`, `MICROTEX_GLYPH_RENDER_TYPE=2` typeface only,
 `MICROTEX_HAVE_AUTO_FONT_FIND=OFF`, `HAVE_LOG=OFF`), builds `richmd_latex` (the upstream wrapper +
 the FreeType `Graphics2D`/`Font` implementation) and links it with `microtex` and
-`Freetype::Freetype` into `richmd_upstream`. The wrapper needs only Dear ImGui types (`ImU32`,
+`Freetype::Freetype` for `STATIC`/`SHARED`. `IPLUGIN` builds `richmd_latex_iplugin` from the same
+sources and links a bundled static PIC FreeType (pinned source download, optional image and
+compression helpers disabled). The wrapper needs only Dear ImGui types (`ImU32`,
 `ImVec4`, `ColorConvertFloat4ToU32` from the shim) and the UI tunnel is not involved in formula
 layout: MicroTeX parses and lays out the formula in the plugin process, FreeType rasterizes glyphs
 into an RGBA buffer, and the upstream default `HostServices::RenderLatex` (`_RenderLatexWithMicroTeX`
@@ -66,8 +68,9 @@ plugin pins its own module with `GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PI
 (and links with `-Wl,-z,nodelete` on Linux) so that handler stays mapped after the loader closes
 the plugin; `DestroyContext` still destroys contexts and releases textures.
 
-Runtime dependency: `libfreetype-6.dll` (MSYS2 UCRT64), in addition to the C runtime and
-`libwinpthread-1.dll`. The plugin remains isolated from `imgui` and `dist_imgui`.
+Runtime dependency: none outside the operating system. The `IPLUGIN` library statically includes
+the C/C++ runtime, MicroTeX and FreeType and imports only Windows system DLLs (or the standard
+C/math runtime on Linux). The plugin remains isolated from `imgui` and `dist_imgui`.
 
 ## Host services and UI tunnel version 4
 
