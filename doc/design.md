@@ -3,14 +3,12 @@
 > **Modes:** this document describes the `IPLUGIN` (isolated DLL + C ABI + UI tunnel) architecture.
 > The same repository also builds `STATIC` and `SHARED` modes, where the unmodified upstream code is
 > linked to the host runtime and calls the host Dear ImGui directly; one public header selects the
-> mode with `*_STATIC`/`*_SHARED`/`*_IPLUGIN` macros. See the repository README and
-> `distributed_imgui/doc/16-plugin-isolation.md`.
+> mode with `*_STATIC`/`*_SHARED`/`*_IPLUGIN` macros. See the repository README.
 
 ## Goal
 
 Turn [imgui_rich_md](https://github.com/pthom/imgui_rich_md) into an isolated distimgui widget
-plugin in its own repository, the same way `DistVisualNodeSystem` and `DistImGuiColorTextEdit` are
-built:
+plugin in its own repository:
 
 - the upstream sources are used **unmodified** and are not committed here; they are downloaded at
   configure time from pinned commits and checked by SHA-256;
@@ -28,9 +26,9 @@ built:
 | `mity/md4c` | `f9e5eb232b95b737373ae706648cb75bd259ed1a` | `8e6308201bd2a5274cdc9d1018ba3aa939b7711ed5cad61e907b9242da9925b6` |
 | `pthom/MicroTeX` (`imgui_bundle`) | `9db45fc428fb6535c7af3d0387a3499fcd23b146` | `dfc2bd1c558fea6b9db4b02648549e09835e542a6538b62b595bdbf6cb799500` |
 
-`cmake/VendorRichMd.cmake` downloads and extracts the archives under `build/_vendor/` (the same
-pattern as `DistVisualNodeSystem`). `DISTRICHMD_SOURCE_DIR`, `DISTRICHMD_MD4C_SOURCE_DIR` and
-`DISTRICHMD_MICROTEX_DIR` allow local copies.
+`cmake/VendorRichMd.cmake` downloads and extracts the archives under `build/_vendor/`.
+`DISTRICHMD_SOURCE_DIR`, `DISTRICHMD_MD4C_SOURCE_DIR` and `DISTRICHMD_MICROTEX_DIR` allow local
+copies.
 
 Compiled upstream translation units: `rich_md.cpp`, `narrative_programming.cpp`,
 `internal/rich_md_renderer.cpp`, `internal/rich_md_search.cpp`, the Mermaid backend
@@ -101,10 +99,9 @@ imgui_rich_md needs more of Dear ImGui than the earlier plugins, so the UI tunne
 
 Text arguments that can be long (`error_log`, `set_tooltip`, `text_disabled`, `text_wrapped`,
 `input_text_with_hint` initial text, font measurement/wrapping and `draw_text_font`) travel in the
-variable-length blob, so they are not limited to the fixed 512-byte text field. The broker bridge
-(`src/broker/ui_shim.cpp` + `src/broker_client/ui_dispatch.cpp` in distimgui) covers all 195 calls
-with opcodes `1..195` (`distimgui_broker_ui_ops.h`), so the plugin also runs inside
-`distimgui_broker.exe`.
+variable-length blob, so they are not limited to the fixed 512-byte text field. The host broker
+bridge covers all 195 calls with opcodes `1..195` (`distimgui_broker_ui_ops.h`), so the plugin also
+runs inside `distimgui_broker.exe`.
 
 ## Shim (`src/imgui_tunnel_shim.cpp`)
 

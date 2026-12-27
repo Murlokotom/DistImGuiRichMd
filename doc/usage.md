@@ -244,8 +244,8 @@ section and the tunnel notes describe the IPLUGIN path.
   caught by the upstream wrapper and shown as their source.
 - **Broker.** In `distimgui_broker.exe` the broker's `distimgui_ui_tunnel` serializes all 195 UI
   calls as `UI_CALL` / `UI_REPLY` over the shared block (8 MiB, broker protocol v3); the host
-  executes them in `src/broker_client/ui_dispatch.cpp`. Text blobs for long strings and polygons
-  travel in the variable-length part of the block. Clipboard and textures use the broker `INTERACT`
+  executes them on its own ImGui context. Text blobs for long strings and polygons travel in the
+  variable-length part of the block. Clipboard and textures use the broker `INTERACT`
   channel.
 
 ## 3. API reference
@@ -668,16 +668,15 @@ With a display module use `distimgui_display_run(display, ui_callback, user)`; s
 
 ## 6. Runner, screenshots and calling without this header
 
-- `distimgui::Runner` (`distributed_imgui/include/sdk/distimgui_runner.hpp`) creates the window,
+- `distimgui::Runner` (the distimgui SDK header `sdk/distimgui_runner.hpp`) creates the window,
   loads/unloads this plugin DLL (`LoadPlugin`/`UnloadPlugin`), switches visual backends
   (`RequestBackend`) and font rasterizers (`RequestFontDriver`), runs the frame loop
   (`Run` or `BeginFrame`/`EndFrame`) and saves BMP/RGBA screenshots
-  (`RequestScreenshot`/`LastScreenshot`). The `usertest` project in `distributed_imgui/../usertest`
-  is a complete example.
+  (`RequestScreenshot`/`LastScreenshot`).
 - Without including this header, the host can call the plugin through the widget tunnel module
-  `richmd` using `distimgui::client::Call` (`include/sdk/distimgui_client.hpp`) and discover
+  `richmd` using `distimgui::client::Call` (SDK header `sdk/distimgui_client.hpp`) and discover
   function signatures from the manifest using `distimgui::manifest::Document`
-  (`include/sdk/distimgui_manifest.hpp`). See `distributed_imgui/doc/16-plugin-isolation.md`.
+  (`sdk/distimgui_manifest.hpp`).
 - In IPLUGIN mode the plugin's upstream `ImGui::` calls are implemented by
   `src/imgui_tunnel_shim.cpp`; it snapshots the host frame state and mirrors layout state read by
   upstream code (for example `ImGuiWindow::DC.IsSameLine`), so direct (STATIC/SHARED) and isolated
