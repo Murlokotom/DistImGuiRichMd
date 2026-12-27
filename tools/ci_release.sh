@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) export PATH="/ucrt64/bin:$PATH" ;;
+esac
+
 PROJECT="DistImGuiRichMd"
 IPLUGIN_TARGET="distimgui_richmd_iplugin"
 IPLUGIN_BASENAME="libdistimgui_richmd_iplugin"
