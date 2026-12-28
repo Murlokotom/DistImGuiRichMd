@@ -1,40 +1,45 @@
-// Interactive imgui_rich_md demo: a display module draws the window, the isolated plugin renders
-// the markdown. The app includes no Dear ImGui backend header and no RichMd class: only the free
-// functions from distimgui_richmd/richmd.hpp.
+// Interactive imgui_rich_md demo: distimgui::Runner owns the window, context, platform/renderer
+// and plugin loading; the Markdown plugin renders inside the Runner frame.
 
 #include "distimgui_richmd/richmd.hpp"
 
 #include "imgui.h"
 
-#include "dist/distimgui_backend.h"
-#include "dist/distimgui_display.h"
-#include "dist/distimgui_fonts.h"
-
-#if defined(DISTIMGUIRICHMD_STATIC) || defined(DISTIMGUIRICHMD_SHARED)
-#define RICHMD_DEMO_DIRECT 1
-#else
-#include "host/distimgui_host_services.h"
-#include "host/distimgui_plugin.h"
-#include "loader/distimgui_loader.h"
-#include "renderer/distimgui_renderer_caps.h"
-#endif
+#include "sdk/distimgui_runner.hpp"
 
 #include <cstdio>
+#include <filesystem>
 #include <string>
+
+#if !defined(DISTIMGUIRICHMD_STATIC) && !defined(DISTIMGUIRICHMD_SHARED)
+#define RICHMD_DEMO_IPLUGIN 1
+#endif
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace
 {
 int g_context = 0;
-#if !defined(RICHMD_DEMO_DIRECT)
-distimgui_plugin_handle* g_plugin = nullptr;
-const char* kPluginPath = "libdistimgui_richmd_iplugin.dll";
-#endif
 bool g_foldable = false;
 bool g_show_toc = false;
 
+const char* const kPluginFileName =
+#if defined(_WIN32)
+    "libdistimgui_richmd_iplugin.dll";
+#else
+    "libdistimgui_richmd_iplugin.so";
+#endif
+
 const char* kDocument = "# imgui_rich_md\n"
                         "\n"
-                        "Rich Markdown for **Dear ImGui**, rendered by an isolated distimgui plugin: *selectable text*,\n"
+                        "Rich Markdown for **Dear ImGui**, rendered by a distimgui plugin: *selectable text*,\n"
                         "tables, code, images, admonitions and Mermaid diagrams.\n"
                         "\n"
                         "> Note: the unmodified upstream sources run against the host's Dear ImGui through the UI tunnel.\n"
@@ -75,7 +80,41 @@ const char* kDocument = "# imgui_rich_md\n"
                         "\n"
                         "Visit [Dear ImGui](https://github.com/ocornut/imgui) or [imgui_rich_md](https://github.com/pthom/imgui_rich_md).\n";
 
-void Ui(void* /*user*/)
+std::string ExecutableDir(const char* argv0)
+{
+#if defined(_WIN32)
+    char buffer[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameA(nullptr, buffer, static_cast<DWORD>(sizeof(buffer)));
+    if (length > 0 && length < sizeof(buffer))
+    {
+        return std::filesystem::path(std::string(buffer, length)).parent_path().string();
+    }
+#elif defined(__linux__)
+    char buffer[4096] = {};
+    const ssize_t length = readlink("/proc/self/exe", buffer, sizeof(buffer) - 1);
+    if (length > 0)
+    {
+        buffer[length] = '\0';
+        return std::filesystem::path(std::string(buffer, static_cast<std::size_t>(length))).parent_path().string();
+    }
+#endif
+    std::error_code ec;
+    const std::filesystem::path path = std::filesystem::weakly_canonical(std::filesystem::absolute(argv0), ec);
+    return ec ? std::filesystem::current_path().string() : path.parent_path().string();
+}
+
+std::string PluginPath(const char* argv0)
+{
+    const std::filesystem::path beside_exe = std::filesystem::path(ExecutableDir(argv0)) / kPluginFileName;
+    std::error_code ec;
+    if (std::filesystem::exists(beside_exe, ec))
+    {
+        return beside_exe.string();
+    }
+    return kPluginFileName;
+}
+
+void DrawUi()
 {
     ImGui::SetNextWindowPos(ImVec2(8.0f, 8.0f), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(ImGui::GetIO().DisplaySize.x - 16.0f, ImGui::GetIO().DisplaySize.y - 16.0f), ImGuiCond_Always);
@@ -130,82 +169,64 @@ void Ui(void* /*user*/)
 
 int main(int argc, char** argv)
 {
-#if defined(RICHMD_DEMO_DIRECT)
+#if defined(RICHMD_DEMO_IPLUGIN)
+    const std::string plugin_path = argc > 1 ? argv[1] : PluginPath(argc > 0 ? argv[0] : nullptr);
+#else
     (void)argc;
     (void)argv;
-#else
-    if (argc > 1)
-    {
-        kPluginPath = argv[1];
-    }
 #endif
 
-    ImGui::CreateContext();
-    ImGui::GetIO().IniFilename = nullptr;
-    if (distimgui_fonts_apply() != 0)
+    distimgui::RunnerParams params;
+    params.window.title = "imgui_rich_md - distimgui";
+    params.window.width = 1100;
+    params.window.height = 760;
+    params.window.visible = true;
+    params.show_gui = []()
     {
-        std::fprintf(stderr, "font module failed\n");
+        DrawUi();
+    };
+
+    distimgui::Runner runner(params);
+    if (!runner.Initialize())
+    {
+        std::fprintf(stderr, "demo: %s\n", runner.Error().c_str());
         return 1;
     }
-    ImGui::GetIO().Fonts->AddFontDefault();
 
-#if defined(RICHMD_DEMO_DIRECT)
-    if (!RichMd::Available() || !RichMd::Initialize())
+#if defined(RICHMD_DEMO_IPLUGIN)
+    std::string error;
+    if (!runner.LoadPlugin(plugin_path, &error))
     {
-        std::fprintf(stderr, "richmd plugin is not available\n");
+        std::fprintf(stderr, "demo: cannot load %s: %s\n", plugin_path.c_str(), error.c_str());
+        runner.Shutdown();
         return 2;
-    }
-#else
-    distimgui_render_caps caps = {};
-    caps.struct_size = sizeof(caps);
-    std::snprintf(caps.backend, sizeof(caps.backend), "%s", "opengl3");
-    caps.pixel_formats = DISTIMGUI_TEXTURE_RGBA32 | DISTIMGUI_TEXTURE_ALPHA8;
-    caps.max_texture_size = 16384u;
-    caps.flags = DISTIMGUI_RENDER_FLAG_TEXTURE_UPDATES;
-    distimgui_host_services_set_render_caps(&caps);
-
-    g_plugin = distimgui_loader_plugin_open(kPluginPath);
-    if (g_plugin == nullptr)
-    {
-        std::fprintf(stderr, "cannot open %s: %s\n", kPluginPath, distimgui_loader_error());
-        return 2;
-    }
-    const char* reason = nullptr;
-    if (distimgui_loader_plugin_init(g_plugin, distimgui_host_services_instance(), &reason) != DISTIMGUI_PLUGIN_OK)
-    {
-        std::fprintf(stderr, "plugin init failed: %s\n", reason != nullptr ? reason : "(no reason)");
-        return 3;
     }
 #endif
+
+    if (!RichMd::Available() || !RichMd::Initialize())
+    {
+        std::fprintf(stderr, "demo: richmd plugin is not available\n");
+        runner.Shutdown();
+        return 2;
+    }
 
     g_context = RichMd::CreateContextEx(RichMd::ContextFlag_WithLatex);
     if (g_context < 1)
     {
-        std::fprintf(stderr, "CreateContext failed\n");
+        std::fprintf(stderr, "demo: CreateContext failed\n");
+        runner.Shutdown();
         return 4;
     }
 
-    distimgui_display_desc description = {};
-    description.width = 1100;
-    description.height = 760;
-    description.title = "imgui_rich_md - distimgui";
-    description.visible = 1;
-    distimgui_display* display = nullptr;
-    if (distimgui_display_create(&description, &display) != 0)
+    while (runner.BeginFrame())
     {
-        std::fprintf(stderr, "display failed (backend '%s')\n", distimgui_backend_current());
-        return 5;
+        runner.Params().show_gui();
+        runner.EndFrame();
     }
-    const int status = distimgui_display_run(display, Ui, nullptr);
-    distimgui_display_destroy(display);
 
     RichMd::DestroyContext(g_context);
-#if defined(RICHMD_DEMO_DIRECT)
+    g_context = 0;
     RichMd::Shutdown();
-#else
-    distimgui_loader_plugin_shutdown(g_plugin);
-    distimgui_loader_plugin_close(g_plugin);
-#endif
-    ImGui::DestroyContext();
-    return status == 0 ? 0 : 6;
+    runner.Shutdown();
+    return 0;
 }

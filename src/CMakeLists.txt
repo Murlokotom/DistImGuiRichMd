@@ -49,6 +49,7 @@ target_include_directories(richmd_upstream PRIVATE
     "${DISTRICHMD_GENERATED_DIR}"
     "${DISTIMGUICT_IMGUI_INCLUDE_DIR}"
     "${DISTIMGUI_INCLUDE_DIR}")
+target_link_libraries(richmd_upstream PUBLIC DistImgui::imgui_config)
 set_target_properties(richmd_upstream PROPERTIES
     CXX_STANDARD 17
     CXX_STANDARD_REQUIRED ON
@@ -118,6 +119,7 @@ function(distimgui_richmd_configure_target target)
         "${DISTRICHMD_UPSTREAM_DIR}"
         "${DISTRICHMD_LIB_DIR}")
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    target_link_libraries(${target} PUBLIC DistImgui::imgui_config)
     set_target_properties(${target} PROPERTIES
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN ON

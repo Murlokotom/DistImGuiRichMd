@@ -19,7 +19,7 @@ Upstream sources are downloaded unmodified at configure time from pinned commits
 |---|---|---|---|
 | Static | `STATIC` | `libdistimgui_richmd_static.a` | calls the host Dear ImGui directly |
 | Shared | `SHARED` | `libdistimgui_richmd_shared.dll` + import lib | calls the host shared runtime directly |
-| Isolated | `IPLUGIN` | `libdistimgui_richmd_iplugin.dll` | isolated C ABI + UI tunnel v4 |
+| Isolated | `IPLUGIN` | `libdistimgui_richmd_iplugin.dll` | isolated C ABI + host services v6 + UI tunnel v5 |
 
 All options default to `ON`; enabled modes build together with distinct names. The single public
 header `include/distimgui_richmd/richmd.hpp` selects its implementation with:
@@ -40,7 +40,7 @@ The namespace `RichMd` exposes free functions: `CreateContext`, `CreateContextEx
 In STATIC/SHARED the unmodified upstream code calls the host Dear ImGui runtime directly (fonts are
 added to the host atlas and textures are registered through Dear ImGui's texture system). In IPLUGIN
 `src/imgui_tunnel_shim.cpp` forwards all Dear ImGui calls through `distimgui_ui_tunnel` (host
-services v5, UI tunnel v4), fonts are added to the host atlas and images/formula bitmaps are uploaded
+services v6, UI tunnel v5), fonts are added to the host atlas and images/formula bitmaps are uploaded
 as host textures. Frame and current-window semantics are the same in all modes.
 
 ## Requirements and building
@@ -81,7 +81,7 @@ target_link_libraries(app PRIVATE DistImGuiRichMd::plugin_static) # or plugin_sh
 ```
 
 The target propagates `DISTIMGUIRICHMD_STATIC` / `_SHARED` / `_IPLUGIN`. IPLUGIN is loaded with
-`distimgui_loader_plugin_init()` (host services v5, UI tunnel v4).
+`distimgui_loader_plugin_init()` (host services v6, UI tunnel v5).
 
 ## Tests
 
@@ -121,8 +121,7 @@ The host can manage the window, visual/font drivers, plugin lifetime and screens
 `distimgui::Runner` (`include/sdk/distimgui_runner.hpp`):
 
 ```cpp
-distimgui::RunnerParams params;
-params.backend = "OPENGL3_GLFW";       // or "DX11_WIN32" with BACKEND_PLUGIN=ON
+distimgui::RunnerParams params;       // empty backend: first registered (DX11_WIN32 on Windows, OPENGL3_GLFW on Linux)
 params.font_driver = "stb_truetype";   // or "freetype"
 params.show_gui = [&] {
     if (ImGui::Button("Screenshot")) runner.RequestScreenshot("shot.bmp");
