@@ -13,6 +13,7 @@
 #endif
 
 #include "dist/distimgui_renderer_null.h"
+#include "tunnel/distimgui_tunnel.h"
 #if !defined(RICHMD_TEST_DIRECT)
 #include "host/distimgui_host.h"
 #include "host/distimgui_host_services.h"
@@ -181,7 +182,17 @@ int main(int argc, char** argv)
 
 #if defined(RICHMD_TEST_DIRECT)
     CHECK(RichMd::Available(), "direct plugin is available");
-    CHECK(RichMd::Initialize(), "direct plugin initialize is a no-op returning true");
+    CHECK(RichMd::Initialize(), "direct plugin initialize registers the tunnel table");
+    {
+        char buffer[64] = {};
+        distimgui_arg arg = {};
+        arg.kind = DISTIMGUI_ARG_BUF;
+        arg.value = buffer;
+        arg.capacity = sizeof(buffer);
+        int result = 0;
+        CHECK(distimgui_tunnel_dispatch("richmd", "GetVersion", &arg, 1u, &result) == DISTIMGUI_CALL_OK && std::strcmp(buffer, "1.0.0") == 0,
+              "direct Initialize registers the richmd tunnel table");
+    }
 #else
     distimgui_render_caps caps = {};
     CHECK(distimgui_renderer_caps(&caps) == 0, "null renderer reports its caps");

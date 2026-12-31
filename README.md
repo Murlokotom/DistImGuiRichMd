@@ -28,9 +28,19 @@ header `include/distimgui_richmd/richmd.hpp` selects its implementation with:
 - `DISTIMGUIRICHMD_IPLUGIN` (default when no macro is defined): tunnel calls, no-ops/defaults when
   the plugin is not loaded.
 
-Every mode provides `Available()`, `Initialize()` and `Shutdown()`: true/no-op in STATIC/SHARED;
-`Available()` checks that the `richmd` module is loaded and `Initialize()` returns `Available()` in
-IPLUGIN; `Shutdown()` is a no-op.
+Every mode provides `Available()`, `Initialize()` and `Shutdown()`. In `STATIC`/`SHARED`
+`Available()` is true and `Initialize()` registers the `richmd` tunnel table idempotently for
+Lua/IPLUGIN-style dispatch; the direct wrappers call the linked upstream `RichMd` functions
+directly and do not use the tunnel. In `IPLUGIN`, `Available()` checks that the `richmd` module is
+loaded and `Initialize()` returns `Available()`; `Shutdown()` is a no-op.
+
+In `STATIC`/`SHARED` the original upstream API is available as well. The unmodified public headers
+are installed under `include/imgui_rich_md/` (`rich_md.h`, `rich_md_host.h`,
+`narrative_programming.h`, `backends/`, `internal/`) and the plugin target propagates `include/`
+and `include/imgui_rich_md/`. Consumers can include `"imgui_rich_md/rich_md.h"` (or `"rich_md.h"`)
+and use `RichMd::CreateContext`, `RichMd::Render`, ... directly. Upstream also uses the namespace
+`RichMd`, so keep upstream-API translation units separate from translation units that include the
+wrapper header. Upstream headers are only installed when `STATIC` or `SHARED` is enabled.
 
 The namespace `RichMd` exposes free functions: `CreateContext`, `CreateContextEx`
 (`ContextFlag_WithLatex`), `DestroyContext`, `Render`, `RenderRaw`, `RenderDocument`,
@@ -38,7 +48,9 @@ The namespace `RichMd` exposes free functions: `CreateContext`, `CreateContextEx
 `TakeLinkClick`, `TakeLog`, `SetAssetsFolder`, `GetVersion`. Contexts are opaque integer handles.
 
 In STATIC/SHARED the unmodified upstream code calls the host Dear ImGui runtime directly (fonts are
-added to the host atlas and textures are registered through Dear ImGui's texture system). In IPLUGIN
+added to the host atlas and textures are registered through Dear ImGui's texture system), the
+wrapper functions call it directly through `src/direct.cpp` without tunnel serialization, and the
+shared library exports the upstream symbols for original-API consumers. In IPLUGIN
 `src/imgui_tunnel_shim.cpp` forwards all Dear ImGui calls through `distimgui_ui_tunnel` (host
 services v6, UI tunnel v5), fonts are added to the host atlas and images/formula bitmaps are uploaded
 as host textures. Frame and current-window semantics are the same in all modes.

@@ -1,8 +1,9 @@
 # Using DistImGuiRichMd
 
-`DistImGuiRichMd` packages the widget library as a **distimgui** widget plugin. The host application does
-not include the upstream classes: it calls the free functions declared in `distimgui_richmd/richmd.hpp` and
-receives integer handles, plain values and `std::string`s.
+`DistImGuiRichMd` packages the widget library as a **distimgui** widget plugin. The host
+application can call the free functions declared in `distimgui_richmd/richmd.hpp` (integer
+handles, plain values and `std::string`s), or in `STATIC`/`SHARED` include and use the original
+upstream `RichMd` API directly.
 
 The same header and library sources build in three independent modes:
 
@@ -13,13 +14,22 @@ The same header and library sources build in three independent modes:
 | Isolated | `DistImGuiRichMd::plugin_iplugin` | `libdistimgui_richmd_iplugin.dll` | `DISTIMGUIRICHMD_IPLUGIN` |
 
 If no mode macro is defined the header defaults to `IPLUGIN` (calls are no-ops/default values when
-the plugin is not loaded). `STATIC`/`SHARED` require the linked library; their functions call the
-host Dear ImGui directly. `IPLUGIN` uses the C ABI, host services v5 and UI tunnel v4; its tunnel
-module is `richmd`.
+the plugin is not loaded). `STATIC`/`SHARED` require the linked library; their wrappers call the
+linked upstream `RichMd` functions directly and the host Dear ImGui directly. `IPLUGIN` uses the C
+ABI, host services v5 and UI tunnel v4; its tunnel module is `richmd`. In `STATIC`/`SHARED`
+`Initialize()` registers the `richmd` tunnel table idempotently for Lua/IPLUGIN-style dispatch;
+the direct wrappers do not use it.
+
+In `STATIC`/`SHARED` the unmodified upstream headers are installed under
+`include/imgui_rich_md/` and the plugin target propagates `include/` and `include/imgui_rich_md/`.
+Original API code can include `"imgui_rich_md/rich_md.h"` and use `RichMd::Context`,
+`RichMd::CreateContext`, `RichMd::Render`, etc. The upstream API uses the same `RichMd` namespace
+as the wrapper, so keep those translation units separate.
 
 | Item | Value |
 |---|---|
 | Public header | `distimgui_richmd/richmd.hpp` (C++17, header-only) |
+| Upstream headers (STATIC/SHARED) | installed under `include/imgui_rich_md/` (`rich_md.h`, `rich_md_host.h`, `narrative_programming.h`, backends) |
 | Library names | `libdistimgui_richmd_static.a`, `libdistimgui_richmd_shared.dll`, `libdistimgui_richmd_iplugin.dll` |
 | Tunnel module name (IPLUGIN) | `richmd` |
 | Host services (IPLUGIN) | version **5** with UI tunnel version **4** |
@@ -66,10 +76,12 @@ RichMd::DestroyContext(md);
 RichMd::Shutdown();
 ```
 
-`Available()` returns true and `Initialize()` returns true as no-ops in STATIC/SHARED. In IPLUGIN,
-`Available()` checks whether the module is loaded and `Initialize()` returns `Available()`; the
-plugin is loaded with the standard distimgui loader and receives the host services table (version
-5 with UI tunnel v4), registering its widget table under `richmd`:
+`Available()` returns true in STATIC/SHARED. `Initialize()` registers the `richmd` tunnel table
+idempotently (using the host services instance) and returns true, so Lua/tunnel clients can still
+dispatch calls in direct builds. In IPLUGIN, `Available()` checks whether the module is loaded and
+`Initialize()` returns `Available()`; the plugin is loaded with the standard distimgui loader and
+receives the host services table (version 5 with UI tunnel v4), registering its widget table
+under `richmd`:
 
 ```cpp
 #include "distimgui_richmd/richmd.hpp"
@@ -94,7 +106,10 @@ distimgui_loader_plugin_close(plugin);
 
 ### 1.3 How the header functions behave
 
-Every function in `namespace RichMd` is one widget tunnel call in the module `richmd`:
+In `STATIC`/`SHARED`, every function in `namespace RichMd` calls the linked upstream `RichMd` API
+directly (context handles are integers to real `RichMd::Context` objects); no `distimgui_arg` or
+tunnel invocation is used. In `IPLUGIN`, every function is one widget tunnel call in the module
+`richmd`:
 
 ```cpp
 inline int GetHeadingCount(int context)

@@ -24,8 +24,8 @@
  *     // or, for markdown placed between other widgets:
  *     RichMd::Render(md, "Some *markdown* text.");
  *
- * Available()/Initialize()/Shutdown() are lifecycle hooks: always true/no-ops in STATIC/SHARED;
- * in IPLUGIN they check whether the plugin module is loaded.
+ * Available() is true in STATIC/SHARED and Initialize() registers the tunnel table idempotently
+ * there; in IPLUGIN both check whether the plugin module is loaded. Shutdown() is a no-op.
  */
 
 #if (defined(DISTIMGUIRICHMD_STATIC) && defined(DISTIMGUIRICHMD_SHARED)) || (defined(DISTIMGUIRICHMD_STATIC) && defined(DISTIMGUIRICHMD_IPLUGIN)) || \
@@ -41,9 +41,7 @@
 
 #include "imgui.h"
 
-#if defined(DISTIMGUIRICHMD_DIRECT)
-#include "tunnel/distimgui_tunnel.h"
-#else
+#if !defined(DISTIMGUIRICHMD_DIRECT)
 #include "sdk/distimgui_client.hpp"
 #endif
 
@@ -52,7 +50,7 @@
 #include <vector>
 
 #if defined(DISTIMGUIRICHMD_DIRECT)
-extern "C" int distimgui_richmd_invoke(const char* function, distimgui_arg* args, std::uint32_t count, std::int32_t* result);
+extern "C" int distimgui_richmd_register_tunnel();
 #endif
 
 namespace RichMd
@@ -73,11 +71,11 @@ inline bool Available()
 #endif
 }
 
-/** Lifecycle hook: no-op (returns true) in STATIC/SHARED; checks the loaded module in IPLUGIN. */
+/** Lifecycle hook: registers the tunnel table in STATIC/SHARED; checks the loaded module in IPLUGIN. */
 inline bool Initialize()
 {
 #if defined(DISTIMGUIRICHMD_DIRECT)
-    return true;
+    return distimgui_richmd_register_tunnel() == 0;
 #else
     return Available();
 #endif
@@ -100,91 +98,13 @@ enum ContextFlags
     ContextFlag_WithLatex = 1 << 7,
 };
 
+#if !defined(DISTIMGUIRICHMD_DIRECT)
+#if !defined(DISTIMGUIRICHMD_DIRECT)
 namespace detail
 {
 class Call
 {
 public:
-#if defined(DISTIMGUIRICHMD_DIRECT)
-    Call(const char* /*module*/, const char* function)
-        : function_(function)
-    {
-    }
-    Call& i(int* value)
-    {
-        return Push(DISTIMGUI_ARG_INT, value, 0u, 0u);
-    }
-    Call& f(float* value)
-    {
-        return Push(DISTIMGUI_ARG_FLOAT, value, 0u, 0u);
-    }
-    Call& d(double* value)
-    {
-        return Push(DISTIMGUI_ARG_DOUBLE, value, 0u, 0u);
-    }
-    Call& b(int* value)
-    {
-        return Push(DISTIMGUI_ARG_BOOL, value, 0u, 0u);
-    }
-    Call& str(const char* value)
-    {
-        return Push(DISTIMGUI_ARG_STR, const_cast<char*>(value), 0u, 0u);
-    }
-    Call& buf(char* value, std::uint32_t capacity)
-    {
-        return Push(DISTIMGUI_ARG_BUF, value, 0u, capacity);
-    }
-    Call& v2(float* value)
-    {
-        return Push(DISTIMGUI_ARG_VEC2, value, 0u, 0u);
-    }
-    Call& v4(float* value)
-    {
-        return Push(DISTIMGUI_ARG_VEC4, value, 0u, 0u);
-    }
-    Call& floats(float* value, std::uint32_t count)
-    {
-        return Push(DISTIMGUI_ARG_FLOATS, value, count, 0u);
-    }
-    Call& doubles(double* value, std::uint32_t count)
-    {
-        return Push(DISTIMGUI_ARG_DOUBLES, value, count, 0u);
-    }
-    Call& ints(int* value, std::uint32_t count)
-    {
-        return Push(DISTIMGUI_ARG_INTS, value, count, 0u);
-    }
-    Call& ptr(void* value)
-    {
-        return Push(DISTIMGUI_ARG_PTR, value, 0u, 0u);
-    }
-    int exec(int* result = nullptr)
-    {
-        return distimgui_richmd_invoke(function_, args_.empty() ? nullptr : args_.data(), static_cast<std::uint32_t>(args_.size()), result);
-    }
-    const char* error() const
-    {
-        return "direct plugin call failed";
-    }
-    static int describe(const char*, const char*, distimgui_signature*)
-    {
-        return DISTIMGUI_CALL_OK;
-    }
-
-private:
-    Call& Push(std::uint32_t kind, void* value, std::uint32_t count, std::uint32_t capacity)
-    {
-        distimgui_arg arg = {};
-        arg.kind = kind;
-        arg.count = count;
-        arg.value = value;
-        arg.capacity = capacity;
-        args_.push_back(arg);
-        return *this;
-    }
-    const char* function_;
-    std::vector<distimgui_arg> args_;
-#else
     Call(const char* module, const char* function)
         : call_(module, function)
     {
@@ -264,7 +184,6 @@ private:
 
 private:
     distimgui::client::Call call_;
-#endif
 };
 
 inline std::string ReadString(const char* function, const int* args, int arg_count)
@@ -297,6 +216,7 @@ inline std::string ReadString(const char* function, const int* args, int arg_cou
     }
     return std::string();
 }
+#endif
 }  // namespace detail
 
 /* ------------------------------------------------------------------ contexts */
@@ -494,4 +414,31 @@ inline std::string GetVersion()
 {
     return detail::ReadString("GetVersion", nullptr, 0);
 }
+#else
+/* Direct API: these wrappers call the linked imgui_rich_md classes directly. */
+
+int CreateContext();
+int CreateContextEx(int flags);
+void DestroyContext(int context);
+bool Render(int context, const char* markdown);
+bool RenderRaw(int context, const char* markdown);
+bool RenderDocument(int context, const char* id, const char* markdown);
+bool BeginDocument(int context, const char* id);
+void EndDocument(int context);
+bool RenderFolding(int context, const char* id, const char* markdown, bool start_folded = false);
+void ScrollToHeading(int context, const char* title_or_slug);
+int GetHeadingCount(int context);
+int GetHeadingLevel(int context, int index);
+float GetHeadingY(int context, int index);
+bool IsHeadingHidden(int context, int index);
+std::string GetHeadingText(int context, int index);
+std::string GetHeadingSlug(int context, int index);
+void SetSelectableTextDefault(int context, bool selectable);
+bool HasLatex(int context);
+void SetFoldableHeadings(int context, bool foldable);
+std::string TakeLinkClick(int context);
+std::string TakeLog(int context);
+void SetAssetsFolder(const char* folder);
+std::string GetVersion();
+#endif
 }  // namespace RichMd

@@ -144,6 +144,9 @@ endif()
 
 include(CMakePackageConfigHelpers)
 set(DISTRICHMD_INSTALL_TARGETS richmd_upstream richmd_latex microtex)
+if(STATIC OR SHARED)
+    list(APPEND DISTRICHMD_INSTALL_TARGETS richmd_upstream_direct)
+endif()
 if(STATIC)
     list(APPEND DISTRICHMD_INSTALL_TARGETS distimgui_richmd_static)
 endif()
@@ -160,6 +163,9 @@ install(TARGETS ${DISTRICHMD_INSTALL_TARGETS}
     RUNTIME DESTINATION bin
     LIBRARY DESTINATION lib)
 install(DIRECTORY include/ DESTINATION include)
+if(STATIC OR SHARED)
+    install(DIRECTORY "${DISTRICHMD_UPSTREAM_DIR}/imgui_rich_md/" DESTINATION include/imgui_rich_md FILES_MATCHING PATTERN "*.h")
+endif()
 # MicroTeX headers are referenced by the exported microtex target's install interface.
 install(DIRECTORY "${DISTRICHMD_MICROTEX_DIR}/lib/" DESTINATION include/microtex
     FILES_MATCHING PATTERN "*.h")

@@ -36,29 +36,49 @@ set(DISTRICHMD_UPSTREAM_SOURCES
     "${DISTRICHMD_LIB_DIR}/backends/mermaid/mermaid_draw.cpp"
     "${DISTRICHMD_LIB_DIR}/third_party/stb_image_impl.cpp")
 
+function(districhmd_configure_upstream target)
+    target_compile_features(${target} PUBLIC cxx_std_17)
+    target_compile_definitions(${target} PUBLIC
+        IMGUI_RICHMD_WITH_MERMAID
+        IMGUI_RICHMD_WITH_LATEX
+        IMGUI_RICHMD_EMBED_ASSETS)
+    target_include_directories(${target} PRIVATE
+        "${DISTRICHMD_UPSTREAM_DIR}"
+        "${DISTRICHMD_LIB_DIR}"
+        "${DISTRICHMD_MD4C_DIR}/src"
+        "${DISTRICHMD_GENERATED_DIR}"
+        "${DISTIMGUICT_IMGUI_INCLUDE_DIR}"
+        "${DISTIMGUI_INCLUDE_DIR}")
+    target_include_directories(${target} INTERFACE
+        "$<INSTALL_INTERFACE:include/imgui_rich_md>")
+    set_target_properties(${target} PROPERTIES
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON
+        C_STANDARD 99
+        C_STANDARD_REQUIRED ON
+        POSITION_INDEPENDENT_CODE ON)
+endfunction()
+
+# Isolated plugin copy: every ImGui call resolves to imgui_tunnel_shim.cpp, so it has no host
+# runtime dependency and no exported symbols.
 add_library(richmd_upstream STATIC ${DISTRICHMD_MD4C_SOURCES} ${DISTRICHMD_UPSTREAM_SOURCES})
-target_compile_features(richmd_upstream PUBLIC cxx_std_17)
-target_compile_definitions(richmd_upstream PUBLIC
-    IMGUI_RICHMD_WITH_MERMAID
-    IMGUI_RICHMD_WITH_LATEX
-    IMGUI_RICHMD_EMBED_ASSETS)
-target_include_directories(richmd_upstream PRIVATE
-    "${DISTRICHMD_UPSTREAM_DIR}"
-    "${DISTRICHMD_LIB_DIR}"
-    "${DISTRICHMD_MD4C_DIR}/src"
-    "${DISTRICHMD_GENERATED_DIR}"
-    "${DISTIMGUICT_IMGUI_INCLUDE_DIR}"
-    "${DISTIMGUI_INCLUDE_DIR}")
+districhmd_configure_upstream(richmd_upstream)
 target_link_libraries(richmd_upstream PUBLIC DistImgui::imgui_config)
 set_target_properties(richmd_upstream PROPERTIES
-    CXX_STANDARD 17
-    CXX_STANDARD_REQUIRED ON
-    C_STANDARD 99
-    C_STANDARD_REQUIRED ON
     CXX_VISIBILITY_PRESET hidden
     C_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN ON
-    POSITION_INDEPENDENT_CODE ON)
+    VISIBILITY_INLINES_HIDDEN ON)
+
+if(STATIC OR SHARED)
+    # Direct copy: links the host runtime and exports the unmodified upstream API.
+    add_library(richmd_upstream_direct STATIC ${DISTRICHMD_MD4C_SOURCES} ${DISTRICHMD_UPSTREAM_SOURCES})
+    districhmd_configure_upstream(richmd_upstream_direct)
+    target_link_libraries(richmd_upstream_direct PUBLIC DistImgui::imgui_config DistImgui::runtime)
+    set_target_properties(richmd_upstream_direct PROPERTIES
+        CXX_VISIBILITY_PRESET default
+        C_VISIBILITY_PRESET default
+        VISIBILITY_INLINES_HIDDEN OFF)
+endif()
 
 # LaTeX backend: imgui_rich_md's MicroTeX + FreeType wrapper (RGBA formula bitmaps).
 set(DISTRICHMD_LATEX_SOURCES
@@ -76,14 +96,17 @@ function(districhmd_configure_latex target)
     set_target_properties(${target} PROPERTIES
         CXX_STANDARD 17
         CXX_STANDARD_REQUIRED ON
-        CXX_VISIBILITY_PRESET hidden
-        VISIBILITY_INLINES_HIDDEN ON
+        CXX_VISIBILITY_PRESET default
+        VISIBILITY_INLINES_HIDDEN OFF
         POSITION_INDEPENDENT_CODE ON)
 endfunction()
 
 add_library(richmd_latex STATIC ${DISTRICHMD_LATEX_SOURCES})
 districhmd_configure_latex(richmd_latex)
 target_link_libraries(richmd_latex PUBLIC microtex Freetype::Freetype)
+if(TARGET DistImgui::runtime)
+    target_link_libraries(richmd_latex PUBLIC DistImgui::runtime)
+endif()
 
 if(IPLUGIN)
     # Static FreeType variant so the isolated plugin has no external FreeType dependency.
@@ -107,11 +130,26 @@ imgui_richmd_embed_files(richmd_upstream imgui_richmd_embedded_assets
         fonts/latex/latinmodern-math.clm1
         fonts/latex/latinmodern-math.otf
         images/markdown_broken_image.png)
+if(TARGET richmd_upstream_direct)
+    set(DISTRICHMD_EMBEDDED_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/imgui_richmd_embedded_assets.cpp")
+    set_source_files_properties("${DISTRICHMD_EMBEDDED_SOURCE}" PROPERTIES GENERATED TRUE)
+    target_sources(richmd_upstream_direct PRIVATE "${DISTRICHMD_EMBEDDED_SOURCE}")
+    add_dependencies(richmd_upstream_direct richmd_upstream)
+endif()
 
-function(distimgui_richmd_configure_target target)
-    target_include_directories(${target} PUBLIC
-        "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
-        "$<INSTALL_INTERFACE:include>")
+function(distimgui_richmd_configure_target target direct)
+    if(direct)
+        target_include_directories(${target} PUBLIC
+            "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+            "$<BUILD_INTERFACE:${DISTRICHMD_UPSTREAM_DIR}>"
+            "$<BUILD_INTERFACE:${DISTRICHMD_UPSTREAM_DIR}/imgui_rich_md>"
+            "$<INSTALL_INTERFACE:include>"
+            "$<INSTALL_INTERFACE:include/imgui_rich_md>")
+    else()
+        target_include_directories(${target} PUBLIC
+            "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+            "$<INSTALL_INTERFACE:include>")
+    endif()
     target_include_directories(${target} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${DISTIMGUI_INCLUDE_DIR}"
@@ -128,12 +166,16 @@ endfunction()
 
 if(STATIC)
     add_library(distimgui_richmd_static STATIC
-        "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp")
-    distimgui_richmd_configure_target(distimgui_richmd_static)
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/direct.cpp")
+    distimgui_richmd_configure_target(distimgui_richmd_static TRUE)
     target_compile_definitions(distimgui_richmd_static PRIVATE
         DISTIMGUIRICHMD_STATIC=1 DISTIMGUIRICHMD_DIRECT=1)
     target_compile_definitions(distimgui_richmd_static INTERFACE DISTIMGUIRICHMD_STATIC=1)
-    target_link_libraries(distimgui_richmd_static PUBLIC richmd_upstream richmd_latex DistImgui::runtime)
+    target_link_libraries(distimgui_richmd_static PUBLIC richmd_upstream_direct richmd_latex DistImgui::runtime)
+    if(TARGET DistImgui::dist_imgui_host_services)
+        target_link_libraries(distimgui_richmd_static PUBLIC DistImgui::dist_imgui_host_services)
+    endif()
     set_target_properties(distimgui_richmd_static PROPERTIES
         CXX_STANDARD ${DISTRICHMD_DIRECT_CXX_STANDARD}
         CXX_STANDARD_REQUIRED ON
@@ -143,13 +185,20 @@ endif()
 
 if(SHARED)
     add_library(distimgui_richmd_shared SHARED
-        "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp")
-    distimgui_richmd_configure_target(distimgui_richmd_shared)
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/direct.cpp")
+    distimgui_richmd_configure_target(distimgui_richmd_shared TRUE)
     target_compile_definitions(distimgui_richmd_shared PRIVATE
         DISTIMGUIRICHMD_SHARED=1 DISTIMGUIRICHMD_DIRECT=1)
     target_compile_definitions(distimgui_richmd_shared INTERFACE DISTIMGUIRICHMD_SHARED=1)
-    target_link_libraries(distimgui_richmd_shared PRIVATE richmd_upstream richmd_latex)
+    target_link_libraries(distimgui_richmd_shared PRIVATE richmd_upstream_direct richmd_latex)
     target_link_libraries(distimgui_richmd_shared PUBLIC DistImgui::runtime)
+    if(TARGET DistImgui::dist_imgui_host_services)
+        target_link_libraries(distimgui_richmd_shared PUBLIC DistImgui::dist_imgui_host_services)
+    endif()
+    set_target_properties(distimgui_richmd_shared PROPERTIES
+        CXX_VISIBILITY_PRESET default
+        VISIBILITY_INLINES_HIDDEN OFF)
     if(WIN32)
         target_link_libraries(distimgui_richmd_shared PRIVATE shell32)
         target_link_options(distimgui_richmd_shared PRIVATE
@@ -168,7 +217,7 @@ if(IPLUGIN)
     add_library(distimgui_richmd_iplugin SHARED
         "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/imgui_tunnel_shim.cpp")
-    distimgui_richmd_configure_target(distimgui_richmd_iplugin)
+    distimgui_richmd_configure_target(distimgui_richmd_iplugin FALSE)
     target_compile_definitions(distimgui_richmd_iplugin PRIVATE DISTIMGUIRICHMD_IPLUGIN=1)
     target_compile_definitions(distimgui_richmd_iplugin INTERFACE DISTIMGUIRICHMD_IPLUGIN=1)
     target_link_libraries(distimgui_richmd_iplugin PRIVATE richmd_upstream richmd_latex_iplugin)

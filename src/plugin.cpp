@@ -21,6 +21,7 @@
 #define DISTRICHMD_DIRECT 1
 #define ImGuiTunnel_BeginFrame() ((void)0)
 #define ImGuiTunnel_EndFrame() ((void)0)
+#include "host/distimgui_host_services.h"
 #else
 #include "imgui_tunnel_shim.h"
 
@@ -140,6 +141,20 @@ void PluginLog(const std::string& message)
     {
         g_state->last_log = message;
     }
+}
+
+PluginState* EnsureState()
+{
+    if (g_state == nullptr)
+    {
+        PluginState* state = new PluginState();
+        g_state = state;
+        RichMd::HostServices services;
+        services.UploadRgba = &UploadRgba;
+        services.Log = &PluginLog;
+        RichMd::SetHostServices(services);
+    }
+    return g_state;
 }
 
 /* ------------------------------------------------------------------ tunnel argument helpers */
@@ -886,15 +901,7 @@ extern "C" DISTIMGUI_PLUGIN_EXPORT int distimgui_richmd_invoke(const char* funct
     {
         return DISTIMGUI_CALL_UNKNOWN_FUNCTION;
     }
-    if (g_state == nullptr)
-    {
-        PluginState* state = new PluginState();
-        g_state = state;
-        RichMd::HostServices services;
-        services.UploadRgba = &UploadRgba;
-        services.Log = &PluginLog;
-        RichMd::SetHostServices(services);
-    }
+    EnsureState();
     for (const distimgui_tunnel_entry& entry : kEntries)
     {
         if (entry.name != nullptr && std::strcmp(entry.name, function) == 0)
@@ -1088,3 +1095,308 @@ extern "C" DISTIMGUI_PLUGIN_API const distimgui_plugin_export* distimgui_plugin_
     return &kExport;
 }
 #endif  // DISTRICHMD_DIRECT
+
+#if defined(DISTRICHMD_DIRECT)
+namespace DistRichMd
+{
+int CreateContext()
+{
+    EnsureState();
+    RichSlot* slot = new RichSlot();
+    slot->context = RichMd::CreateContext();
+    if (slot->context == nullptr)
+    {
+        delete slot;
+        return 0;
+    }
+    g_state->slots.push_back(slot);
+    return static_cast<int>(g_state->slots.size());
+}
+
+int CreateContextEx(int flags)
+{
+    EnsureState();
+    RichMd::MarkdownOptions options;
+    options.foldableHeadings = (flags & 1) != 0;
+    options.selectableText = (flags & 2) == 0;
+    options.autolinks = (flags & 4) == 0;
+    options.hardSoftBreaks = (flags & 8) != 0;
+    options.highlight = (flags & 16) == 0;
+    options.subscripts = (flags & 32) != 0;
+    options.superscripts = (flags & 64) != 0;
+    options.withLatex = (flags & 128) != 0;
+    RichSlot* slot = new RichSlot();
+    slot->foldable_headings = options.foldableHeadings;
+    slot->context = RichMd::CreateContext(options);
+    if (slot->context == nullptr)
+    {
+        delete slot;
+        return 0;
+    }
+    g_state->slots.push_back(slot);
+    return static_cast<int>(g_state->slots.size());
+}
+
+void DestroyContext(int context)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr)
+    {
+        return;
+    }
+    RichMd::SetCurrentContext(slot->context);
+    RichMd::DestroyContext(slot->context);
+    slot->context = nullptr;
+    g_state->slots[static_cast<std::size_t>(context - 1)] = nullptr;
+    delete slot;
+    RichMd::SetCurrentContext(nullptr);
+}
+
+bool Render(int context, const char* markdown)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return false;
+    }
+    RichMd::SetCurrentContext(slot->context);
+    RichMd::Render(markdown != nullptr ? markdown : "");
+    return true;
+}
+
+bool RenderRaw(int context, const char* markdown)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return false;
+    }
+    RichMd::SetCurrentContext(slot->context);
+    RichMd::RenderRaw(markdown != nullptr ? markdown : "");
+    return true;
+}
+
+bool RenderDocument(int context, const char* id, const char* markdown)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return false;
+    }
+    RichMd::DocumentOptions options;
+    options.foldableHeadings = slot->foldable_headings;
+    RichMd::SetCurrentContext(slot->context);
+    RichMd::RenderDocument(id != nullptr && id[0] != '\0' ? id : "##richmd", markdown != nullptr ? markdown : "", ImVec2(0.0f, 0.0f), options);
+    return true;
+}
+
+bool BeginDocument(int context, const char* id)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return false;
+    }
+    RichMd::DocumentOptions options;
+    options.foldableHeadings = slot->foldable_headings;
+    RichMd::SetCurrentContext(slot->context);
+    RichMd::BeginDocument(id != nullptr && id[0] != '\0' ? id : "##richmd", ImVec2(0.0f, 0.0f), options);
+    return true;
+}
+
+void EndDocument(int context)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return;
+    }
+    RichMd::SetCurrentContext(slot->context);
+    RichMd::EndDocument();
+}
+
+bool RenderFolding(int context, const char* id, const char* markdown, bool start_folded)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return false;
+    }
+    RichMd::FoldingTextOptions options;
+    options.startFolded = start_folded;
+    RichMd::SetCurrentContext(slot->context);
+    return RichMd::RenderFolding(id != nullptr && id[0] != '\0' ? id : "##richmd_fold", markdown != nullptr ? markdown : "", options);
+}
+
+void ScrollToHeading(int context, const char* title_or_slug)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return;
+    }
+    RichMd::SetCurrentContext(slot->context);
+    RichMd::ScrollToHeading(title_or_slug != nullptr ? title_or_slug : "");
+}
+
+int GetHeadingCount(int context)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return 0;
+    }
+    RichMd::SetCurrentContext(slot->context);
+    return static_cast<int>(RichMd::LastRenderHeadings().size());
+}
+
+int GetHeadingLevel(int context, int index)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return 0;
+    }
+    RichMd::SetCurrentContext(slot->context);
+    const std::vector<RichMd::Heading>& headings = RichMd::LastRenderHeadings();
+    const bool valid = index >= 0 && static_cast<std::size_t>(index) < headings.size();
+    return valid ? headings[static_cast<std::size_t>(index)].level : 0;
+}
+
+float GetHeadingY(int context, int index)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return 0.0f;
+    }
+    RichMd::SetCurrentContext(slot->context);
+    const std::vector<RichMd::Heading>& headings = RichMd::LastRenderHeadings();
+    const bool valid = index >= 0 && static_cast<std::size_t>(index) < headings.size();
+    return valid ? headings[static_cast<std::size_t>(index)].y : 0.0f;
+}
+
+bool IsHeadingHidden(int context, int index)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return false;
+    }
+    RichMd::SetCurrentContext(slot->context);
+    const std::vector<RichMd::Heading>& headings = RichMd::LastRenderHeadings();
+    const bool valid = index >= 0 && static_cast<std::size_t>(index) < headings.size();
+    return valid && headings[static_cast<std::size_t>(index)].hidden;
+}
+
+std::string GetHeadingText(int context, int index)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return std::string();
+    }
+    RichMd::SetCurrentContext(slot->context);
+    const std::vector<RichMd::Heading>& headings = RichMd::LastRenderHeadings();
+    const bool valid = index >= 0 && static_cast<std::size_t>(index) < headings.size();
+    return valid ? headings[static_cast<std::size_t>(index)].text : std::string();
+}
+
+std::string GetHeadingSlug(int context, int index)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return std::string();
+    }
+    RichMd::SetCurrentContext(slot->context);
+    const std::vector<RichMd::Heading>& headings = RichMd::LastRenderHeadings();
+    const bool valid = index >= 0 && static_cast<std::size_t>(index) < headings.size();
+    return valid ? headings[static_cast<std::size_t>(index)].slug : std::string();
+}
+
+void SetSelectableTextDefault(int context, bool selectable)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return;
+    }
+    RichMd::SetCurrentContext(slot->context);
+    RichMd::SetSelectableTextDefault(selectable);
+}
+
+bool HasLatex(int context)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return false;
+    }
+    RichMd::SetCurrentContext(slot->context);
+    return RichMd::HasLatex();
+}
+
+void SetFoldableHeadings(int context, bool foldable)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return;
+    }
+    slot->foldable_headings = foldable;
+}
+
+std::string TakeLinkClick(int context)
+{
+    RichSlot* slot = SlotFromHandle(context);
+    if (slot == nullptr || slot->context == nullptr)
+    {
+        return std::string();
+    }
+    if (slot->link_clicks > 0)
+    {
+        slot->link_clicks--;
+        const std::string link = slot->last_link;
+        if (slot->link_clicks == 0)
+        {
+            slot->last_link.clear();
+        }
+        return link;
+    }
+    return std::string();
+}
+
+std::string TakeLog(int context)
+{
+    if (SlotFromHandle(context) == nullptr || g_state == nullptr)
+    {
+        return std::string();
+    }
+    const std::string log = g_state->last_log;
+    g_state->last_log.clear();
+    return log;
+}
+
+void SetAssetsFolder(const char* folder)
+{
+    RichMd::SetAssetsFolder(folder != nullptr ? folder : "");
+}
+
+std::string GetVersion()
+{
+    return IMGUI_RICHMD_VERSION;
+}
+}  // namespace DistRichMd
+
+extern "C" DISTIMGUI_PLUGIN_EXPORT int distimgui_richmd_register_tunnel()
+{
+    EnsureState();
+    const distimgui_host_services* host = distimgui_host_services_instance();
+    if (host == nullptr || host->tunnel_register == nullptr)
+    {
+        return 1;
+    }
+    return host->tunnel_register(host->user, "richmd", kEntries, static_cast<std::uint32_t>(sizeof(kEntries) / sizeof(kEntries[0]))) == 0 ? 0 : 1;
+}
+#endif
