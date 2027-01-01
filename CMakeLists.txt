@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(DistImGuiRichMd VERSION 1.0.0 LANGUAGES C CXX)
+project(DistImGuiRichMd VERSION 1.0.0.01 LANGUAGES C CXX)
 
 # imgui_rich_md as a distimgui widget plugin with three independent modes:
 #   STATIC  - static archive linked into the executable, uses the host's Dear ImGui
