@@ -14,7 +14,8 @@ plugin in its own repository:
   configure time from pinned commits and checked by SHA-256;
 - the plugin compiles them against the host's Dear ImGui headers for types and enums only;
 - every Dear ImGui call is implemented in `src/imgui_tunnel_shim.cpp` and forwarded to the host
-  through `distimgui_ui_tunnel` (host services version 5, UI tunnel version 4);
+  through `distimgui_ui_tunnel` (current UI tunnel version 6; the plugin declares host services range
+  5..5, accepted by current host services v7);
 - the host-facing API (`include/distimgui_richmd/richmd.hpp`) is a set of free functions on integer
   context handles; `RichMd::Context`, the renderer and all memory stay inside the plugin.
 
@@ -72,10 +73,11 @@ Runtime dependency: none outside the operating system. The `IPLUGIN` library sta
 the C/C++ runtime, MicroTeX and FreeType and imports only Windows system DLLs (or the standard
 C/math runtime on Linux). The plugin remains isolated from `imgui` and `dist_imgui`.
 
-## Host services and UI tunnel version 4
+## Host services and UI tunnel
 
-imgui_rich_md needs more of Dear ImGui than the earlier plugins, so the UI tunnel grew to version 4
-(195 calls, append-only over versions 1–3). New in version 4:
+imgui_rich_md uses 195 UI tunnel calls from the current UI tunnel version 6 (append-only, accepted
+by current host services v7; the plugin declares host services range 5..5). The operations used
+include:
 
 - **frame state**: config/backend flags, key shift, active id, window scroll/scroll-max, work rect
   and decoration sizes (`DecoInnerSizeY1`, `DecoOuterSizeY1`);
@@ -124,12 +126,12 @@ built from the host snapshot on every plugin call:
 - `ImGui::Image` passes the host texture id (created by the plugin's `HostServices::UploadRgba`
   through `host->texture_create`) to the tunnel, which resolves it to the host `ImTextureRef`;
 - pure helpers (`ColorConvert*`, UTF-8 helpers, `ImHashStr`, `ImStrncpy`) are implemented locally;
-- `ImGui::InputTextWithHint` uses the host-owned buffer of UI tunnel v4 (`input_text_with_hint`,
+- `ImGui::InputTextWithHint` uses the host-owned buffer (`input_text_with_hint`,
   `input_text_result`) and copies the edited text back; the callback argument is not invoked.
 
 ## Plugin (`src/plugin.cpp`)
 
-- `PluginInit` checks host services v5 and UI tunnel v4 (specific functions), sets
+- `PluginInit` checks host services range 5..5 and UI tunnel v6 (specific functions), sets
   `RichMd::HostServices` (`UploadRgba` creates host textures with a `keepAlive` deleter calling
   `texture_destroy`; `Log` records the last message), and registers the tunnel module `"richmd"`.
 - `CreateContext`/`CreateContextEx` call `RichMd::CreateContext` (options from flags), install an
@@ -140,7 +142,7 @@ built from the host snapshot on every plugin call:
 - Heading getters read `RichMd::LastRenderHeadings()`; `TakeLinkClick` and `TakeLog` pop the last
   clicked URL and the last log message; `DestroyContext` destroys the context (freeing its textures
   through the `keepAlive` deleters) and clears the slot.
-- Manifest: module `richmd`, services 5..5, capability `ui_tunnel=4`, 22 widgets.
+- Manifest: module `richmd`, services 5..5, capability `ui_tunnel=6`, 23 widgets.
 
 ## Limitations
 
@@ -160,7 +162,7 @@ built from the host snapshot on every plugin call:
 
 Upstream `imgui_rich_md` reads `ImGui::GetCurrentWindow()->DC.IsSameLine` (`line_is_open()`) to
 decide whether inline content ended with `SameLine()` and a `NewLine()` is needed before the next
-block. The shim now tracks `DC.IsSameLine` on the fake current window: `SameLine` and `Bullet` set
+block. The shim tracks `DC.IsSameLine` on the fake current window: `SameLine` and `Bullet` set
 it (Dear ImGui's `Bullet()` ends with `SameLine`), `NewLine` and item-producing calls clear it, and
 window transitions reset it. Without this, list items merged and heading separators crossed the
-text in IPLUGIN mode; the mode-parity test now compares the exact geometry hash with direct modes.
+text in IPLUGIN mode; the mode-parity test compares the exact geometry hash with direct modes.

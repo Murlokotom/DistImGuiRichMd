@@ -16,15 +16,18 @@ The same header and library sources build in three independent modes:
 If no mode macro is defined the header defaults to `IPLUGIN` (calls are no-ops/default values when
 the plugin is not loaded). `STATIC`/`SHARED` require the linked library; their wrappers call the
 linked upstream `RichMd` functions directly and the host Dear ImGui directly. `IPLUGIN` uses the C
-ABI, host services v5 and UI tunnel v4; its tunnel module is `richmd`. In `STATIC`/`SHARED`
+ABI, host services range 5..5 (current host services v7 is append-only compatible) and UI tunnel v6;
+its tunnel module is `richmd`. In `STATIC`/`SHARED`
 `Initialize()` registers the `richmd` tunnel table idempotently for Lua/IPLUGIN-style dispatch;
 the direct wrappers do not use it.
 
 In `STATIC`/`SHARED` the unmodified upstream headers are installed under
 `include/imgui_rich_md/` and the plugin target propagates `include/` and `include/imgui_rich_md/`.
 Original API code can include `"imgui_rich_md/rich_md.h"` and use `RichMd::Context`,
-`RichMd::CreateContext`, `RichMd::Render`, etc. The upstream API uses the same `RichMd` namespace
-as the wrapper, so keep those translation units separate.
+`RichMd::CreateContext`, `RichMd::Render`, etc. Upstream documentation:
+[imgui_rich_md docs](https://github.com/pthom/imgui_rich_md/tree/main/docs) and
+[README](https://github.com/pthom/imgui_rich_md/blob/main/README.md). The upstream API uses the
+same `RichMd` namespace as the wrapper, so keep those translation units separate.
 
 | Item | Value |
 |---|---|
@@ -32,9 +35,9 @@ as the wrapper, so keep those translation units separate.
 | Upstream headers (STATIC/SHARED) | installed under `include/imgui_rich_md/` (`rich_md.h`, `rich_md_host.h`, `narrative_programming.h`, backends) |
 | Library names | `libdistimgui_richmd_static.a`, `libdistimgui_richmd_shared.dll`, `libdistimgui_richmd_iplugin.dll` |
 | Tunnel module name (IPLUGIN) | `richmd` |
-| Host services (IPLUGIN) | version **5** with UI tunnel version **4** |
+| Host services (IPLUGIN) | services range **5..5** (current host v7 compatible) with UI tunnel version **6** |
 | Lifecycle | `Available()`, `Initialize()`, `Shutdown()` in every mode |
-| Manifest (IPLUGIN) | module `richmd`, services 5..5, capability `ui_tunnel=4`, `latex=true`, 23 widgets |
+| Manifest (IPLUGIN) | module `richmd`, services 5..5, capability `ui_tunnel=6`, `latex=true`, 23 widgets |
 
 ## 1. Interface in the host application (distimgui side)
 
@@ -80,7 +83,7 @@ RichMd::Shutdown();
 idempotently (using the host services instance) and returns true, so Lua/tunnel clients can still
 dispatch calls in direct builds. In IPLUGIN, `Available()` checks whether the module is loaded and
 `Initialize()` returns `Available()`; the plugin is loaded with the standard distimgui loader and
-receives the host services table (version 5 with UI tunnel v4), registering its widget table
+receives the host services table (declared range 5..5, UI tunnel v6), registering its widget table
 under `richmd`:
 
 ```cpp
@@ -212,8 +215,8 @@ Broker limits to keep in mind:
 
 ## 2. How the tunnel is organised (IPLUGIN)
 
-In STATIC/SHARED modes the header functions call the linked plugin library directly; this
-section and the tunnel notes describe the IPLUGIN path.
+In `STATIC`/`SHARED` modes the header functions call the upstream `RichMd` API directly; this
+section and the tunnel notes describe the `IPLUGIN` path.
 
 - **No Dear ImGui source in the plugin.** The unmodified upstream sources (`rich_md.cpp`,
   `narrative_programming.cpp`, `internal/rich_md_renderer.cpp`, `internal/rich_md_search.cpp`, the
@@ -222,7 +225,7 @@ section and the tunnel notes describe the IPLUGIN path.
   host's Dear ImGui headers for types and enums only. `src/imgui_tunnel_shim.cpp` defines the
   `ImGui::` functions, `ImDrawList`/`ImDrawListSplitter` methods, fake `ImGuiContext` /
   `ImGuiWindow` / `ImFontAtlas` / `ImFontBaked` storage and the global `GImGui` pointer, forwarding
-  every call to `distimgui_host_services::ui` (`distimgui_ui_tunnel`, version 4).
+  every call to `distimgui_host_services::ui` (`distimgui_ui_tunnel`, version 6).
 - **Frame state and fake windows.** Each rendering call snapshots the host frame state
   (`get_frame_state`: IO fields including config/backend flags, key shift, mouse, queued UTF-8
   text, active id, current/hovered window ids, window position/size/scroll/scroll-max/work rect and
@@ -519,7 +522,7 @@ RichMd::SetAssetsFolder("assets");
 ```
 
 #### `std::string GetVersion()`
-Returns the upstream `imgui_rich_md` version string (currently `"1.0.0"`).
+Returns the upstream `imgui_rich_md` version string (`"1.0.0"`).
 
 ```cpp
 std::string version = RichMd::GetVersion();

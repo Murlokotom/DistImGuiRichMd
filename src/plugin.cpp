@@ -1,4 +1,4 @@
-// imgui_rich_md as an isolated distimgui widget plugin (host services version 5, UI tunnel v4).
+// imgui_rich_md as an isolated distimgui widget plugin (host services range 5..5, UI tunnel v6).
 //
 // The unmodified upstream sources (downloaded at configure time from the pinned repository commit)
 // and md4c are compiled against the host's Dear ImGui headers for types and enums only; every
@@ -961,7 +961,7 @@ int32_t PluginInit(const distimgui_host_services* host, void** out_state, const 
     {
         if (out_reason != nullptr)
         {
-            *out_reason = "host services version 5 with UI tunnel version 4 are required";
+            *out_reason = "host services version 5 with UI tunnel version 6 are required";
         }
         return DISTIMGUI_PLUGIN_UNSUPPORTED;
     }
@@ -1038,7 +1038,7 @@ const char* PluginManifest()
             .capability("widgets", "true")
             .capability("markdown", "true")
             .capability("latex", "true")
-            .capability("ui_tunnel", "4")
+            .capability("ui_tunnel", "6")
             .requirement("host_services", "5")
             .widget("richmd", "CreateContext", "", 0, 0, "int", "Creates a rich markdown context inside the plugin; returns its handle")
             .widget("richmd", "CreateContextEx", "int", 1, 1, "int", "Creates a context with option flags; returns its handle")
